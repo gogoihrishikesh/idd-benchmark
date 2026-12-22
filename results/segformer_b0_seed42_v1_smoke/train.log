@@ -1,0 +1,46 @@
+run: segformer_b0_seed42_v1_smoke | device: cuda | GPUs: 2 ['Tesla T4', 'Tesla T4']
+segformer_b0 | parameters: 3.72 M | adamw lr 6e-05
+2 process(es) | batch 2 each | 8 iters/epoch
+-------------------------------------------------------------------------------------------------------------
+  epoch | train loss | val loss | mIoU-26 | mIoU-16 | mIoU-7 | pix acc |       lr |    time |  run ETA | best
+-------------------------------------------------------------------------------------------------------------
+  1/2   |     2.8705 |   2.9189 |   15.06 |   22.07 |  43.01 |   77.03 | 3.57e-05 | 0:00:16 |  0:00:16 | *
+  2/2   |     2.1755 |   2.5075 |   15.48 |   22.72 |  45.77 |   79.24 | 4.95e-06 | 0:00:02 |  0:00:00 | *
+       miou26  miou16  miou7  pixacc
+both    15.48   22.72  45.77   79.24
+part1   14.08   20.66  42.88   67.52
+part2   25.12   29.69  46.37   90.96
+                class   IoU
+                 road 69.23
+    drivable fallback 15.54
+             sidewalk   NaN
+non-drivable fallback  0.00
+        person/animal  0.00
+                rider  0.00
+           motorcycle  0.00
+              bicycle   NaN
+         autorickshaw  0.00
+                  car 56.28
+                truck  0.00
+                  bus  0.00
+     vehicle fallback  0.00
+                 curb  0.00
+                 wall  0.00
+                fence  0.00
+           guard rail   NaN
+            billboard  0.00
+         traffic sign  0.00
+        traffic light   NaN
+                 pole  0.00
+ obs-str-bar fallback  0.15
+             building 30.01
+        bridge/tunnel  0.00
+           vegetation 77.23
+                  sky 92.17
+params_M           3.721
+GMACs              36.66
+input           1280x720
+fps_fp32            16.6
+fps_amp             28.5
+device          Tesla T4
+torch       2.11.0+cu130
