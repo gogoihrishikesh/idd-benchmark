@@ -1,5 +1,5 @@
 """Optimiser, learning rate, one epoch, and the per-GPU training worker."""
-import math, os, random, sys, time
+import math, os, random, sys, time, warnings
 from datetime import timedelta
 
 import numpy as np
@@ -15,6 +15,10 @@ from tqdm import tqdm as _tqdm
 from . import storage
 from .data import IDD, seed_worker
 from .metrics import evaluate, scores
+
+# harmless DDP notices
+warnings.filterwarnings("ignore", message="Grad strides do not match")
+warnings.filterwarnings("ignore", message=r"barrier\(\): using the device")
 
 DEVICE = None
 
