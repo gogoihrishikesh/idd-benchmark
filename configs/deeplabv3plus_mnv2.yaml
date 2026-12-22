@@ -1,0 +1,5 @@
+# DeepLabV3+ (MobileNetV2)
+optimizer: sgd
+lr: 0.01
+weight_decay: 0.0001
+head_lr_mult: 1.0

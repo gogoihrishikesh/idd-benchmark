@@ -1,0 +1,5 @@
+# official DDRNet values
+optimizer: sgd
+lr: 0.01
+weight_decay: 0.0005
+head_lr_mult: 1.0

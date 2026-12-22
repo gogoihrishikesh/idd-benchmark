@@ -1,0 +1,156 @@
+"""Index IDD Part I + II, build and cache 26-class masks, dataset and augmentation."""
+import json, random
+from multiprocessing import Pool
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+import torch
+from PIL import Image, ImageDraw
+from torch.utils.data import Dataset
+
+from .labels import NAME_TO_L3, IGNORE
+
+MEAN = np.array([0.485, 0.456, 0.406], np.float32)
+STD = np.array([0.229, 0.224, 0.225], np.float32)
+
+
+def key_of(p, marker):
+    # (split, drive, frame) from .../<split>/<drive>/<frame><marker>...
+    return (p.parent.parent.name, p.parent.name, p.name.split(marker)[0])
+
+
+def index_part(part, root):
+    root = Path(root)
+    if not root.exists():
+        raise FileNotFoundError(f"{root} not found. Copy the path from the Kaggle 'Input' panel into configs/common.yaml")
+    imgs, jsons = {}, {}
+    for p in root.rglob("*_leftImg8bit.*"):
+        imgs[key_of(p, "_leftImg8bit")] = p
+    for p in root.rglob("*_polygons.json"):
+        jsons[key_of(p, "_gtFine")] = p
+    rows = []
+    for k, j in sorted(jsons.items()):
+        split, drive, frame = k
+        if split in ("train", "val") and k in imgs:
+            rows.append(dict(part=part, split=split, img=str(imgs[k]), json=str(j),
+                             key=f"{part}__{split}__{drive}__{frame}"))
+    missing = sum(1 for k in jsons if k not in imgs)
+    print(f"{part}: {len(rows)} labelled pairs | labels without an image: {missing}")
+    return rows
+
+
+def index_dataset(cfg, smoke=False, allow_count_mismatch=False):
+    df = pd.DataFrame([r for part, root in cfg["roots"].items() for r in index_part(part, root)])
+    if smoke:
+        df = pd.concat([df[(df.split == s) & (df.part == p)].head(n)
+                        for s, n in (("train", 16), ("val", 4)) for p in cfg["roots"]])
+    df = df.reset_index(drop=True)
+    print(df.groupby(["part", "split"]).size())
+    if not smoke:
+        found = df.split.value_counts().to_dict()
+        wrong = {s: (found.get(s, 0), n) for s, n in cfg["expected_counts"].items() if found.get(s, 0) != n}
+        if wrong:
+            msg = f"image counts differ (found, expected): {wrong}"
+            if not allow_count_mismatch:
+                raise RuntimeError(msg + ". Check the attached dataset, or pass --allow-count-mismatch.")
+            print("WARNING:", msg)
+    return df
+
+
+def rasterize(json_path):
+    """Same drawing rules as the official json2labelImg.py."""
+    with open(json_path) as f:
+        ann = json.load(f)
+    mask = Image.new("L", (int(ann["imgWidth"]), int(ann["imgHeight"])), IGNORE)
+    draw, unknown = ImageDraw.Draw(mask), []
+    for obj in ann["objects"]:
+        name, poly = obj["label"], obj["polygon"]
+        if obj.get("deleted", 0) or len(poly) < 3:
+            continue
+        if name not in NAME_TO_L3 and name.endswith("group"):
+            name = name[:-5]
+        if name not in NAME_TO_L3:
+            unknown.append(name)
+            continue
+        draw.polygon([tuple(pt) for pt in poly], fill=NAME_TO_L3[name])
+    return mask, unknown
+
+
+def cache_one(job):
+    row, cache, (H, W) = job
+    out_img, out_lbl = cache / "img" / f"{row['key']}.jpg", cache / "lbl" / f"{row['key']}.png"
+    if out_img.exists() and out_lbl.exists():
+        return []
+    img = cv2.imread(row["img"], cv2.IMREAD_COLOR)
+    if img is None:
+        raise RuntimeError(f"unreadable image: {row['img']}")
+    img = cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA)
+    mask, unknown = rasterize(row["json"])
+    mask.resize((W, H), Image.NEAREST).save(out_lbl)
+    cv2.imwrite(str(out_img), img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    return unknown
+
+
+def build_cache(df, cfg, smoke, tq):
+    cache = Path(cfg["cache_dir"]) / ("smoke" if smoke else "full")
+    (cache / "img").mkdir(parents=True, exist_ok=True)
+    (cache / "lbl").mkdir(parents=True, exist_ok=True)
+    jobs = [(r, cache, tuple(cfg["eval_size"])) for r in df.to_dict("records")]
+    unknown = []
+    with Pool(cfg["num_workers"]) as pool:
+        for u in tq(pool.imap_unordered(cache_one, jobs, chunksize=8), total=len(jobs),
+                    desc="Caching images", unit="img", leave=False):
+            unknown += u
+    df = df.copy()
+    df["img_c"] = [str(cache / "img" / f"{k}.jpg") for k in df.key]
+    df["lbl_c"] = [str(cache / "lbl" / f"{k}.png") for k in df.key]
+    print(f"cached {len(df)} pairs | unknown label names:",
+          pd.Series(unknown).value_counts().to_dict() if unknown else "none")
+    return df
+
+
+class IDD(Dataset):
+    def __init__(self, frame, train, cfg):
+        self.imgs, self.lbls, self.train = frame.img_c.tolist(), frame.lbl_c.tolist(), train
+        self.crop, self.scale = tuple(cfg["crop_size"]), tuple(cfg["scale_range"])
+
+    def __len__(self):
+        return len(self.imgs)
+
+    def augment(self, img, m):
+        ch, cw = self.crop
+        s = random.uniform(*self.scale)
+        h, w = m.shape
+        rh, rw = round(ch / s), round(cw / s)          # region that becomes the crop
+        y = random.randint(0, max(h - rh, 0))
+        x = random.randint(0, max(w - rw, 0))
+        img, m = img[y:y+rh, x:x+rw], m[y:y+rh, x:x+rw]
+        ph, pw = rh - m.shape[0], rw - m.shape[1]
+        if ph or pw:
+            img = cv2.copyMakeBorder(img, 0, ph, 0, pw, cv2.BORDER_CONSTANT, value=(124, 116, 104))
+            m = cv2.copyMakeBorder(m, 0, ph, 0, pw, cv2.BORDER_CONSTANT, value=IGNORE)
+        img = cv2.resize(img, (cw, ch), interpolation=cv2.INTER_LINEAR)
+        m = cv2.resize(m, (cw, ch), interpolation=cv2.INTER_NEAREST)
+        if random.random() < 0.5:
+            img, m = img[:, ::-1], m[:, ::-1]
+        if random.random() < 0.5:
+            alpha, beta = random.uniform(0.75, 1.25), random.uniform(-25, 25)
+            img = np.clip(img.astype(np.float32) * alpha + beta, 0, 255)
+        return img, m
+
+    def __getitem__(self, i):
+        img = cv2.cvtColor(cv2.imread(self.imgs[i]), cv2.COLOR_BGR2RGB)
+        m = np.array(Image.open(self.lbls[i]))
+        if self.train:
+            img, m = self.augment(img, m)
+        x = (img.astype(np.float32) / 255.0 - MEAN) / STD
+        return torch.from_numpy(x.transpose(2, 0, 1).copy()), torch.from_numpy(m.astype(np.int64).copy())
+
+
+def seed_worker(_):
+    s = torch.initial_seed() % 2**32
+    random.seed(s)
+    np.random.seed(s)
+    cv2.setNumThreads(0)

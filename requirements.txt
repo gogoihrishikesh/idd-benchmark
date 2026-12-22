@@ -1,0 +1,12 @@
+torch
+torchvision
+numpy
+pandas
+opencv-python-headless
+matplotlib
+pillow
+tqdm
+pyyaml
+transformers
+huggingface_hub
+gdown

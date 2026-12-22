@@ -1,0 +1,19 @@
+# Shared by EVERY model. Changing anything here makes new runs not comparable with old ones.
+roots:
+  part1: /kaggle/input/datasets/hrishikesh0000/idd-data/idd-segmentation/IDD_Segmentation
+  part2: /kaggle/input/datasets/hrishikesh0000/idd-data/idd-20k-II/idd20kII
+work_dir: /kaggle/working
+cache_dir: /kaggle/temp/idd_cache
+eval_size: [720, 1280]      # H, W
+crop_size: [512, 1024]
+scale_range: [0.5, 2.0]
+batch_size: 12              # total over all GPUs
+val_batch: 4                # per GPU
+epochs: 40
+momentum: 0.9               # SGD only
+warmup_iters: 1000
+pretrained: true
+num_workers: 4
+max_hours: 11.3             # whole session, including caching and uploads
+upload_every: 5             # epochs between checkpoint uploads
+expected_counts: {train: 14027, val: 2036}

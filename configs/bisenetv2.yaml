@@ -1,0 +1,5 @@
+# official repo config
+optimizer: sgd
+lr: 0.005
+weight_decay: 0.001
+head_lr_mult: 10.0
