@@ -23,6 +23,10 @@ One training pipeline, one file and one recipe per model.
 Set model, seed, version. GPU T4 x2, Internet on. Smoke test, then `SMOKE_TEST = False` and Save & Run All.
 To resume, run again with the same settings.
 
+## Saved mask cache (optional)
+Run `notebooks/make_cache.ipynb` once. Attach the private dataset it creates to the run notebook (keep the IDD dataset attached).
+Training detects it and skips the cache step. Rebuild it if the label table or `eval_size` changes.
+
 ## Rules
 - Changed a recipe or code: new version. A run refuses to resume with different settings.
 - Never run the same model, seed and version in two places at once.

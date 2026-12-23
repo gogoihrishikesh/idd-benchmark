@@ -1,5 +1,5 @@
 """Index IDD Part I + II, build and cache 26-class masks, dataset and augmentation."""
-import json, random
+import glob, hashlib, json, random
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -93,7 +93,47 @@ def cache_one(job):
     return unknown
 
 
+CACHE_INFO = "idd_cache_info.json"
+
+
+def cache_signature(cfg):
+    """A saved cache is only valid for the same size and label table."""
+    labels = json.dumps(NAME_TO_L3, sort_keys=True).encode()
+    return {"eval_size": list(cfg["eval_size"]), "labels_sha1": hashlib.sha1(labels).hexdigest()}
+
+
+def find_prebuilt(df, cfg):
+    """Use an attached cache dataset (made by notebooks/make_cache.ipynb) if there is one."""
+    pattern = cfg.get("prebuilt_cache", "/kaggle/input/**/" + CACHE_INFO)
+    found = sorted(glob.glob(pattern, recursive=True)) if pattern else []
+    if not found:
+        return None
+    if len(found) > 1:
+        raise RuntimeError(f"more than one saved cache attached: {found}. Attach only one.")
+    info = json.loads(Path(found[0]).read_text())
+    wrong = {k: (info.get(k), v) for k, v in cache_signature(cfg).items() if info.get(k) != v}
+    if wrong:
+        raise RuntimeError(f"saved cache does not match the config (cache, config): {wrong}. Rebuild it or remove it.")
+    root = Path(found[0]).parent
+    have = {p.stem for p in (root / "img").glob("*.jpg")} & {p.stem for p in (root / "lbl").glob("*.png")}
+    missing = sum(1 for k in df.key if k not in have)
+    if missing:
+        raise RuntimeError(f"saved cache at {root} lacks {missing} of {len(df)} images. Rebuild it or remove it.")
+    return root
+
+
+def with_cache_paths(df, cache):
+    df = df.copy()
+    df["img_c"] = [str(cache / "img" / f"{k}.jpg") for k in df.key]
+    df["lbl_c"] = [str(cache / "lbl" / f"{k}.png") for k in df.key]
+    return df
+
+
 def build_cache(df, cfg, smoke, tq):
+    saved = find_prebuilt(df, cfg)
+    if saved:
+        print(f"using saved cache: {saved}")
+        return with_cache_paths(df, saved)
     cache = Path(cfg["cache_dir"]) / ("smoke" if smoke else "full")
     (cache / "img").mkdir(parents=True, exist_ok=True)
     (cache / "lbl").mkdir(parents=True, exist_ok=True)
@@ -103,9 +143,7 @@ def build_cache(df, cfg, smoke, tq):
         for u in tq(pool.imap_unordered(cache_one, jobs, chunksize=8), total=len(jobs),
                     desc="Caching images", unit="img", leave=False):
             unknown += u
-    df = df.copy()
-    df["img_c"] = [str(cache / "img" / f"{k}.jpg") for k in df.key]
-    df["lbl_c"] = [str(cache / "lbl" / f"{k}.png") for k in df.key]
+    df = with_cache_paths(df, cache)
     print(f"cached {len(df)} pairs | unknown label names:",
           pd.Series(unknown).value_counts().to_dict() if unknown else "none")
     return df
