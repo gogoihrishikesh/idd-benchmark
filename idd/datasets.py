@@ -50,6 +50,7 @@ SPECS = {
     "idd7": Spec(NAMES7, _palette(_first(L3_TO_L1)), "miou7", {}, _lut(L3_TO_L1)),
     "cityscapes": Spec(CITY_NAMES, _palette(CITY_COLOURS), "miou19", {}),
 }
+SPECS["cityscapes-full"] = SPECS["cityscapes"]        # same classes, original image size
 
 
 def get(name):

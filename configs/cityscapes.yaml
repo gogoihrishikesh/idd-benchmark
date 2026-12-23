@@ -1,9 +1,9 @@
-# Cityscapes control (--dataset cityscapes). Everything else comes from common.yaml.
+# Cityscapes control. Everything else comes from common.yaml.
 roots:
   cityscapes: /kaggle/input/datasets/hrishikesh0000/cityscapes
 cache_dir: /kaggle/temp/cityscapes_cache
-eval_size: [1024, 2048]
+sizes:                              # H, W: chosen with --dataset
+  cityscapes: [720, 1440]           # reduced, same image height as IDD
+  cityscapes-full: [1024, 2048]     # original size
 val_batch: 2
-epochs: 188                 # about the same number of iterations as 40 epochs on IDD
-upload_every: 20
 expected_counts: {train: 2975, val: 500}

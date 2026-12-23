@@ -55,7 +55,7 @@ def index_cityscapes(part, root):
 
 
 def index_dataset(cfg, smoke=False, allow_count_mismatch=False):
-    index = index_cityscapes if cfg.get("dataset") == "cityscapes" else index_part
+    index = index_cityscapes if cfg.get("dataset", "").startswith("cityscapes") else index_part
     df = pd.DataFrame([r for part, root in cfg["roots"].items() for r in index(part, root)])
     if not len(df):
         raise RuntimeError(f"no labelled images found under {list(cfg['roots'].values())}")
@@ -145,33 +145,41 @@ def with_cache_paths(df, cache):
     return df
 
 
-def city_label(job):
-    """Cityscapes labelIds -> 19 trainIds. The images are used as they are."""
-    row, out = job
-    if out.exists():
+def city_one(job):
+    """Resize one Cityscapes pair and map labelIds to the 19 trainIds. JPEG loads much faster than the PNG."""
+    row, out, (H, W) = job
+    out_img, out_lbl = out / f"{row['key']}.jpg", out / f"{row['key']}.png"
+    if out_img.exists() and out_lbl.exists():
         return
+    img = cv2.imread(row["img"], cv2.IMREAD_COLOR)
+    if img is None:
+        raise RuntimeError(f"unreadable image: {row['img']}")
+    if img.shape[:2] != (H, W):
+        img = cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA)
     lut = np.full(256, IGNORE, np.uint8)
     lut[datasets.CITY_IDS] = np.arange(19)
-    Image.fromarray(lut[np.array(Image.open(row["json"]))]).save(out)
+    Image.fromarray(lut[np.array(Image.open(row["json"]))]).resize((W, H), Image.NEAREST).save(out_lbl)
+    cv2.imwrite(str(out_img), img, [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 
 def build_cityscapes_cache(df, cfg, smoke, tq):
-    out = Path(cfg["cache_dir"]) / ("smoke" if smoke else "full")
+    H, W = cfg["eval_size"]
+    out = Path(cfg["cache_dir"]) / f"{H}x{W}" / ("smoke" if smoke else "full")
     out.mkdir(parents=True, exist_ok=True)
-    jobs = [(r, out / f"{r['key']}.png") for r in df.to_dict("records")]
+    jobs = [(r, out, (H, W)) for r in df.to_dict("records")]
     with Pool(cfg["num_workers"]) as pool:
-        for _ in tq(pool.imap_unordered(city_label, jobs, chunksize=8), total=len(jobs),
-                    desc="Converting labels", unit="img", leave=False):
+        for _ in tq(pool.imap_unordered(city_one, jobs, chunksize=8), total=len(jobs),
+                    desc="Caching images", unit="img", leave=False):
             pass
     df = df.copy()
-    df["img_c"] = df["img"]
-    df["lbl_c"] = [str(j[1]) for j in jobs]
-    print(f"prepared {len(df)} label maps")
+    df["img_c"] = [str(out / f"{k}.jpg") for k in df.key]
+    df["lbl_c"] = [str(out / f"{k}.png") for k in df.key]
+    print(f"cached {len(df)} pairs at {W}x{H}")
     return df
 
 
 def build_cache(df, cfg, smoke, tq):
-    if cfg.get("dataset") == "cityscapes":
+    if cfg.get("dataset", "").startswith("cityscapes"):
         return build_cityscapes_cache(df, cfg, smoke, tq)
     saved = find_prebuilt(df, cfg)
     if saved:
@@ -231,6 +239,26 @@ class IDD(Dataset):
             img, m = self.augment(img, m)
         x = (img.astype(np.float32) / 255.0 - MEAN) / STD
         return torch.from_numpy(x.transpose(2, 0, 1).copy()), torch.from_numpy(m.astype(np.int64).copy())
+
+
+class Stream:
+    """Sampler for one block of iterations [start, end) out of an endless shuffled stream.
+    The order depends only on the seed, so a resumed run continues with the same images."""
+    def __init__(self, n, batch, seed, rank=0, world=1):
+        self.n, self.batch, self.seed, self.rank, self.world = n, batch, seed, rank, world
+        self.start = self.end = 0
+
+    def __len__(self):
+        return (self.end - self.start) * (self.batch // self.world)
+
+    def __iter__(self):
+        per_pass = self.n // self.batch                  # full batches in one pass over the data
+        number, order = None, None
+        for it in range(self.start, self.end):
+            p, k = divmod(it, per_pass)
+            if p != number:
+                number, order = p, np.random.default_rng((self.seed, p)).permutation(self.n)
+            yield from order[k * self.batch:(k + 1) * self.batch][self.rank::self.world].tolist()
 
 
 def seed_worker(_):

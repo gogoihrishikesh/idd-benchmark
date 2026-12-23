@@ -9,11 +9,12 @@ crop_size: [512, 1024]
 scale_range: [0.5, 2.0]
 batch_size: 12              # total over all GPUs
 val_batch: 4                # per GPU
-epochs: 40
+max_iters: 40000            # weight updates, the same for every run
+val_every: 1000             # validate, print a row and save every this many iterations
 momentum: 0.9               # SGD only
 warmup_iters: 1000
 pretrained: true
 num_workers: 4
 max_hours: 11.3             # whole session, including caching and uploads
-upload_every: 5             # epochs between checkpoint uploads
+upload_every: 5             # validations between checkpoint uploads (5000 iterations)
 expected_counts: {train: 14027, val: 2036}

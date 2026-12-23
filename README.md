@@ -3,23 +3,23 @@
 <!-- STATUS:START -->
 ## Progress
 
-| Model | In code | Shared 42 | Shared 43 | Shared 44 | Own 42 | Cityscapes 42 |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| DeepLabV3+ MobileNetV2 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| SegFormer-B0 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| PIDNet-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| BiSeNet V2 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| DDRNet-23-slim | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| STDC | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| GCNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| SeaFormer | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| SCTNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| TopFormer | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| BiSeNet V1 | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| Fast-SCNN | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| LETNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| PP-LiteSeg | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| ENet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Model | In code | Shared 42 | Shared 43 | Shared 44 | Own 42 | City 720 42 | City full 42 |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| DeepLabV3+ MobileNetV2 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| SegFormer-B0 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| PIDNet-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| BiSeNet V2 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| DDRNet-23-slim | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| STDC | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| GCNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| SeaFormer | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| SCTNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| TopFormer | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| BiSeNet V1 | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Fast-SCNN | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| LETNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| PP-LiteSeg | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| ENet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
 ✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **0**. Updated automatically when results are added or deleted.
 <!-- STATUS:END -->
@@ -31,7 +31,8 @@ One training pipeline, one file and one recipe per model.
 |---|---|---|
 | Main: shared recipe on IDD-20K (26 classes) | `--recipe shared --dataset idd` | 42 (43, 44 as needed) |
 | Check: each model's own recipe | `--recipe own --dataset idd` | 42 |
-| Control: Cityscapes, shared recipe | `--recipe shared --dataset cityscapes` | 42 |
+| Control: Cityscapes at 720x1440, shared recipe | `--recipe shared --dataset cityscapes` | 42 |
+| Same at the original 1024x2048 | `--recipe shared --dataset cityscapes-full` | 42 |
 | Optional: direct 16 / 7 class training | `--dataset idd16` or `idd7` | 42 |
 
 Run names are `<model>_<dataset>_<recipe>_seed<seed>_<version>`. The first SegFormer-B0 run
@@ -42,10 +43,10 @@ Run names are `<model>_<dataset>_<recipe>_seed<seed>_<version>`. The first SegFo
 |---|---|
 | `train.py` | train, evaluate and publish one run |
 | `compare.py` | tables, chart, side-by-side predictions, same-GPU FPS |
-| `configs/common.yaml` | settings shared by all models (data paths, crop, epochs) |
+| `configs/common.yaml` | settings shared by all models (data paths, crop, iterations) |
 | `configs/shared.yaml` | the shared recipe (learning rate still to be confirmed) |
 | `configs/<model>.yaml` | each model's own recipe |
-| `configs/cityscapes.yaml` | Cityscapes paths, size and epochs |
+| `configs/cityscapes.yaml` | Cityscapes paths and sizes |
 | `tools/update_readme.py` | rebuilds the progress table (run by GitHub Actions) |
 | `idd/models/<model>.py` | network, loss, head parameters |
 | `notebooks/run_idd.ipynb` | the Kaggle notebook |
@@ -71,7 +72,7 @@ Training detects it and skips the cache step. Rebuild it if the label table or `
 - Changing `configs/common.yaml` or `idd/data.py` / `metrics.py` affects all models.
 
 ## Test resume (before long runs)
-Smoke run with `EXTRA = "--stop-after 1"`, then again with `EXTRA = ""`. It should say `resuming at epoch 2`.
+Smoke run with `EXTRA = "--stop-after 1"`, then again with `EXTRA = ""`. It should say `resuming at iteration 4`.
 
 ## Add a model
 Create `idd/models/<name>.py` (`build`, `loss`, `is_head`) and `configs/<name>.yaml`. It then appears in `--model`.
@@ -82,5 +83,6 @@ If the model has training-only heads with other names, update `deploy_params` in
 - Crop, augmentation and schedule are shared by both recipes; "own" changes optimiser, learning rate, weight decay,
   head learning rate and loss (CE or OHEM).
 - DeepLabV3+ is the standard version. DDRNet's OHEM values should be checked against its paper.
-- Cityscapes runs 188 epochs, about the same iterations as 40 epochs on IDD.
+- Every run trains for 40,000 iterations at batch size 12 and validates every 1,000. The earlier 40-epoch runs
+  are not comparable and are not counted in the progress table.
 - BiSeNet V2 pads inputs to a multiple of 32, so its GMACs are for 736x1280.

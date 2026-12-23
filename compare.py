@@ -32,7 +32,7 @@ def tables(runs):
     main, eff, parts, per_class = [], [], [], {}
     for name, r in runs.items():
         base = dict(run=name, model=r["model"], recipe=r["recipe"], version=r["version"], seed=r["seed"])
-        status = dict(best_epoch=r["best_epoch"], epochs=f"{r['epochs_done']}/{r['epochs_planned']}",
+        status = dict(best_iter=r.get("best_iter"), iters=f"{r.get('iters_done')}/{r.get('iters_planned')}",
                       complete=r["complete"])
         main.append({**base, **{k: r["val_scores"]["both"][k] for k in SCORES if k in r["val_scores"]["both"]}, **status})
         eff.append({**base, **r["efficiency"]})
@@ -78,8 +78,9 @@ def with_models(runs, a, out):
     from train import measure_efficiency
 
     cfg = yaml.safe_load(open(a.common))
-    if a.dataset == "cityscapes":
+    if a.dataset.startswith("cityscapes"):
         cfg.update(yaml.safe_load(open(Path(a.common).parent / "cityscapes.yaml")))
+        cfg["eval_size"] = cfg.pop("sizes")[a.dataset]
     cfg["dataset"] = a.dataset
     spec = datasets.get(a.dataset)
     DEV = device()

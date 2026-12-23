@@ -1,4 +1,4 @@
-"""Optimiser, learning rate, one epoch, and the per-GPU training worker."""
+"""Optimiser, learning rate, one block of iterations, and the per-GPU training worker."""
 import math, os, random, sys, time, warnings
 from datetime import timedelta
 
@@ -9,11 +9,10 @@ import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.utils.data import DataLoader
-from torch.utils.data.distributed import DistributedSampler
 from tqdm import tqdm as _tqdm
 
 from . import storage
-from .data import IDD, seed_worker
+from .data import IDD, Stream, seed_worker
 from .metrics import evaluate, scores
 
 # harmless DDP notices
@@ -80,18 +79,19 @@ def lr_at(it, total, cfg):
     return cfg["lr"] * warm * (1 - it / total) ** 0.9
 
 
-def train_one_epoch(job, epoch, net, loader, optimizer, scaler, rank):
+def train_block(job, block, net, loader, optimizer, scaler, rank):
+    """Train from iteration block*val_every up to the next validation."""
     cfg, DEV = job["cfg"], device()
     amp = DEV == "cuda"
     net.train()
-    set_seed(job["seed"] * 1000 + epoch + 100000 * rank)      # different augmentation on each GPU
-    if isinstance(loader.sampler, DistributedSampler):
-        loader.sampler.set_epoch(epoch)
-    total_iters = cfg["epochs"] * (len(job["train_df"]) // cfg["batch_size"])
+    set_seed(job["seed"] * 1000 + block + 100000 * rank)      # different augmentation on each GPU
+    start = loader.sampler.start = block * cfg["val_every"]
+    end = loader.sampler.end = min(start + cfg["val_every"], cfg["max_iters"])
     total, seen, lr = 0.0, 0, 0.0
-    bar = tq(loader, desc=f"Epoch {epoch+1}/{cfg['epochs']}", unit="it", leave=False, disable=rank != 0)
+    bar = tq(loader, desc=f"Iter {end}/{cfg['max_iters']}", unit="it", leave=False, disable=rank != 0)
     for i, (x, y) in enumerate(bar, 1):
-        lr = lr_at(epoch * len(loader) + (i - 1), total_iters, cfg)
+        it = start + i - 1
+        lr = lr_at(it, cfg["max_iters"], cfg)
         for g in optimizer.param_groups:
             g["lr"] = lr * g.get("lr_mult", 1.0)
         x, y = x.to(DEV, non_blocking=True), y.to(DEV, non_blocking=True)
@@ -103,7 +103,7 @@ def train_one_epoch(job, epoch, net, loader, optimizer, scaler, rank):
         scaler.update()
         value = loss.item()
         if not math.isfinite(value):
-            raise RuntimeError(f"loss became {value} on GPU {rank} at epoch {epoch+1}, iter {i-1}")
+            raise RuntimeError(f"loss became {value} on GPU {rank} at iteration {it}")
         total += value
         seen += 1
         if i % 10 == 0 or i == len(loader):
@@ -113,7 +113,7 @@ def train_one_epoch(job, epoch, net, loader, optimizer, scaler, rank):
         t = torch.tensor([total, seen], dtype=torch.float64, device=DEV)
         dist.all_reduce(t)
         total, seen = t.tolist()
-    return total / seen, lr
+    return total / seen, lr, end
 
 
 def fmt(sec):
@@ -126,16 +126,17 @@ LABELS = {"miou26": "mIoU-26", "miou19": "mIoU-19", "miou16": "mIoU-16", "miou7"
 
 
 def header(spec):
-    cols = f"{'epoch':>9} | {'train':>7} | {'val':>7} | " + " | ".join(f"{LABELS[k]:>7}" for k in [*spec.score_keys, "pixacc"])
+    cols = f"{'iter':>12} | {'train':>7} | {'val':>7} | " + " | ".join(f"{LABELS[k]:>7}" for k in [*spec.score_keys, "pixacc"])
     cols += f" | {'time':>7} | {'ETA':>8} | best"
     return cols, "-" * len(cols)
 
 
-def row_text(h, epochs, spec):
-    epoch = f"{h['epoch']}/{epochs}"
-    text = f"{epoch:>9} | {h['train_loss']:>7.4f} | {h['val_loss']:>7.4f} | "
+def row_text(h, cfg, spec):
+    it = f"{h['iter']}/{cfg['max_iters']}"
+    text = f"{it:>12} | {h['train_loss']:>7.4f} | {h['val_loss']:>7.4f} | "
     text += " | ".join(f"{h[k]:>7.2f}" for k in [*spec.score_keys, "pixacc"])
-    return text + f" | {fmt(h['seconds']):>7} | {fmt(h['seconds'] * (epochs - h['epoch'])):>8} | {'  *' if h['is_best'] else ''}"
+    left = math.ceil((cfg["max_iters"] - h["iter"]) / cfg["val_every"])
+    return text + f" | {fmt(h['seconds']):>7} | {fmt(h['seconds'] * left):>8} | {'  *' if h['is_best'] else ''}"
 
 
 def save_atomic(obj, path):
@@ -161,60 +162,59 @@ def train_worker(rank, world, port, job):
     optimizer = build_optimizer(base, cfg, job["module"].is_head)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
 
-    start_epoch, best, hist = 0, 0.0, []
+    start_block, best, hist = 0, 0.0, []
     if (run_dir / "last.pt").exists():
         ck = torch.load(run_dir / "last.pt", map_location="cpu", weights_only=False)
         base.load_state_dict(ck["model"])
         optimizer.load_state_dict(ck["optimizer"])
         scaler.load_state_dict(ck["scaler"])
-        start_epoch, best, hist = ck["epoch"] + 1, ck["best"], ck["history"]
+        start_block, best, hist = ck["block"] + 1, ck["best"], ck["history"]
     net = DDP(base, device_ids=[rank] if amp else None) if ddp else base
 
     train_set = IDD(job["train_df"], True, cfg)
-    sampler = DistributedSampler(train_set, world, rank, shuffle=True, seed=job["seed"], drop_last=True) if ddp else None
+    stream = Stream(len(train_set), cfg["batch_size"], job["seed"], rank, world)
     loader_kw = dict(num_workers=cfg["num_workers"] // world if cfg["num_workers"] else 0,
                      pin_memory=amp, worker_init_fn=seed_worker)
-    train_loader = DataLoader(train_set, cfg["batch_size"] // world, shuffle=sampler is None, sampler=sampler,
-                              drop_last=True, **loader_kw)
+    train_loader = DataLoader(train_set, cfg["batch_size"] // world, sampler=stream, **loader_kw)
     val_loader = DataLoader(IDD(job["val_df"].iloc[rank::world], False, cfg), cfg["val_batch"], shuffle=False,
                             **loader_kw)
     if main:
         if hist:
-            log(f"  resuming at epoch {start_epoch + 1}", run_dir)
-        log(f"  {world} process(es) | batch {cfg['batch_size'] // world} each | {len(train_loader)} iters/epoch\n", run_dir)
+            log(f"  resuming at iteration {hist[-1]['iter']}", run_dir)
+        log(f"  {world} process(es) | batch {cfg['batch_size'] // world} each | validation every {cfg['val_every']} iterations\n", run_dir)
         log(f"{rule}\n{cols}\n{rule}", run_dir)
         for old in hist:
-            print(row_text(old, cfg["epochs"], spec), flush=True)
+            print(row_text(old, cfg, spec), flush=True)
 
     last_seconds, done_now = (hist[-1]["seconds"] if hist else 0), 0
-    for epoch in range(start_epoch, cfg["epochs"]):
+    for block in range(start_block, math.ceil(cfg["max_iters"] / cfg["val_every"])):
         out_of_time = time.time() - job["session_start"] + 1.1 * last_seconds > cfg["max_hours"] * 3600
         stop = torch.tensor(int(out_of_time or (job["stop_after"] and done_now >= job["stop_after"])), device=DEV)
         if ddp:
-            dist.broadcast(stop, src=0)          # every GPU must stop at the same epoch
+            dist.broadcast(stop, src=0)          # every GPU must stop at the same point
         if stop.item():
             if main:
                 log(f"{rule}\n  Stopped cleanly. Run again with the same settings to resume.", run_dir)
             break
         t0 = time.time()
-        train_loss, lr = train_one_epoch(job, epoch, net, train_loader, optimizer, scaler, rank)
-        cm, val_loss = evaluate(base, val_loader, DEV, tq, spec.num_classes, desc=f"Validating ep {epoch+1}", show=main, distributed=ddp)
+        train_loss, lr, it = train_block(job, block, net, train_loader, optimizer, scaler, rank)
+        cm, val_loss = evaluate(base, val_loader, DEV, tq, spec.num_classes, desc=f"Validating {it}", show=main, distributed=ddp)
         last_seconds, done_now = time.time() - t0, done_now + 1
         if not main:
             continue
         s = scores(cm, spec)
         is_best = s[spec.main] >= best
         best = max(best, s[spec.main])
-        h = dict(epoch=epoch+1, train_loss=train_loss, val_loss=val_loss, lr=lr, seconds=last_seconds,
+        h = dict(iter=it, train_loss=train_loss, val_loss=val_loss, lr=lr, seconds=last_seconds,
                  is_best=is_best, **s)
         hist.append(h)
         if is_best:
-            save_atomic({"model": base.state_dict(), "epoch": epoch, spec.main: best}, run_dir / "best.pt")
+            save_atomic({"model": base.state_dict(), "iter": it, spec.main: best}, run_dir / "best.pt")
         save_atomic({"model": base.state_dict(), "optimizer": optimizer.state_dict(), "scaler": scaler.state_dict(),
-                     "epoch": epoch, "best": best, "history": hist}, run_dir / "last.pt")
+                     "block": block, "best": best, "history": hist}, run_dir / "last.pt")
         pd.DataFrame(hist).to_csv(run_dir / "history.csv", index=False)
-        log(row_text(h, cfg["epochs"], spec), run_dir)
-        if job["hf_repo"] and (epoch + 1) % cfg["upload_every"] == 0:
+        log(row_text(h, cfg, spec), run_dir)
+        if job["hf_repo"] and (block + 1) % cfg["upload_every"] == 0:
             if not storage.call("upload", job["hf_repo"], job["run"], run_dir, label="checkpoint upload"):
                 log("  WARNING: checkpoint upload failed, will try again later", run_dir)
     if ddp:

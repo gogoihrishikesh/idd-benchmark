@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent
 RECIPE_KEYS = ("optimizer", "lr", "weight_decay", "head_lr_mult", "loss", "ohem_thresh", "ohem_keep")
 # A resumed run must have exactly the same values for these.
 LOCKED = ["model", "dataset", "recipe", "seed", "version", "smoke", *RECIPE_KEYS, "momentum", "eval_size",
-          "crop_size", "scale_range", "batch_size", "epochs", "warmup_iters", "pretrained", "n_train", "n_val"]
+          "crop_size", "scale_range", "batch_size", "max_iters", "val_every", "warmup_iters", "pretrained", "n_train", "n_val"]
 
 
 def parse():
@@ -44,8 +44,8 @@ def parse():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--version", default="v1")
     p.add_argument("--note", default="")
-    p.add_argument("--smoke", action="store_true", help="few images, 2 epochs")
-    p.add_argument("--stop-after", type=int, default=0, help="stop after N epochs (to test resume)")
+    p.add_argument("--smoke", action="store_true", help="few images, 8 iterations")
+    p.add_argument("--stop-after", type=int, default=0, help="stop after N validations (to test resume)")
     p.add_argument("--hf-repo", default=os.environ.get("HF_REPO", ""), help="user/name for checkpoints")
     p.add_argument("--no-hf", action="store_true")
     p.add_argument("--no-push", action="store_true", help="do not commit results to GitHub")
@@ -53,7 +53,7 @@ def parse():
     p.add_argument("--common", default=str(ROOT / "configs/common.yaml"))
     p.add_argument("--session-start", type=float, default=time.time())
     for name, kind in (("lr", float), ("weight-decay", float), ("head-lr-mult", float),
-                       ("optimizer", str), ("epochs", int), ("batch-size", int)):
+                       ("optimizer", str), ("max-iters", int), ("val-every", int), ("batch-size", int)):
         p.add_argument(f"--{name}", type=kind, default=None, help="override the config file")
     a = p.parse_args()
     if not a.hf_repo and not a.no_hf:
@@ -68,16 +68,17 @@ def read_yaml(path):
 
 def load_config(a):
     cfg = read_yaml(a.common)
-    if a.dataset == "cityscapes":
+    if a.dataset.startswith("cityscapes"):
         cfg.update(read_yaml(Path(a.common).parent / "cityscapes.yaml"))
+        cfg["eval_size"] = cfg.pop("sizes")[a.dataset]
     recipe = models.CONFIGS / (f"{a.model}.yaml" if a.recipe == "own" else "shared.yaml")
     cfg.update(read_yaml(recipe))
     cfg["dataset"] = a.dataset
     cfg.setdefault("ohem_thresh", None)
     cfg.setdefault("ohem_keep", None)
     if a.smoke:
-        cfg.update(epochs=2, batch_size=4, val_batch=2, warmup_iters=4)
-    for k in ("lr", "weight_decay", "head_lr_mult", "optimizer", "epochs", "batch_size"):
+        cfg.update(max_iters=8, val_every=4, batch_size=4, val_batch=2, warmup_iters=4)
+    for k in ("lr", "weight_decay", "head_lr_mult", "optimizer", "max_iters", "val_every", "batch_size"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
     for k in ("lr", "weight_decay", "head_lr_mult", "momentum"):
@@ -177,7 +178,7 @@ def main():
     loss_text = cfg["loss"] + (f" (threshold {cfg['ohem_thresh']})" if cfg["loss"] == "ohem" else "")
     pairs({"parameters": f"{deploy_params(model)/1e6:.2f} M", "optimizer": f"{cfg['optimizer']}  lr {cfg['lr']:g}  "
            f"weight decay {cfg['weight_decay']:g}  head lr x{cfg['head_lr_mult']:g}", "loss": loss_text,
-           "crop / eval": f"{cfg['crop_size']} / {cfg['eval_size']}", "epochs": cfg["epochs"]}, run_dir)
+           "crop / eval": f"{cfg['crop_size']} / {cfg['eval_size']}", "iterations": f"{cfg['max_iters']}, validation every {cfg['val_every']}"}, run_dir)
 
     section("DATA", run_dir)
     df = index_dataset(cfg, a.smoke, a.allow_count_mismatch)
@@ -223,21 +224,21 @@ def main():
         raise
 
     if not (run_dir / "last.pt").exists():
-        log("  no epoch finished; nothing to evaluate", run_dir)
+        log("  stopped before the first validation; nothing to evaluate", run_dir)
         return
     history = torch.load(run_dir / "last.pt", map_location="cpu", weights_only=False)["history"]
-    if a.stop_after and len(history) < cfg["epochs"]:
+    if a.stop_after and history[-1]["iter"] < cfg["max_iters"]:
         sys.exit(0 if publish() else 1)
 
     # curves
-    h = pd.DataFrame(history)
+    h = pd.DataFrame(history).rename(columns={"iter": "iter_"})
     fig, ax = plt.subplots(1, 2, figsize=(14, 4))
-    ax[0].plot(h.epoch, h.train_loss, "r", label="train")
-    ax[0].plot(h.epoch, h.val_loss, "k", label="val")
-    ax[0].set_title("loss"); ax[0].set_xlabel("epoch"); ax[0].legend()
+    ax[0].plot(h.iter_, h.train_loss, "r", label="train")
+    ax[0].plot(h.iter_, h.val_loss, "k", label="val")
+    ax[0].set_title("loss"); ax[0].set_xlabel("iteration"); ax[0].legend()
     for c, col in zip(spec.score_keys, ("r", "b", "g")):
-        ax[1].plot(h.epoch, h[c], col, label=c)
-    ax[1].set_title("val mIoU (%)"); ax[1].set_xlabel("epoch"); ax[1].legend()
+        ax[1].plot(h.iter_, h[c], col, label=c)
+    ax[1].set_title("val mIoU (%)"); ax[1].set_xlabel("iteration"); ax[1].legend()
     plt.savefig(run_dir / "curves.png", dpi=150, bbox_inches="tight")
     plt.close()
 
@@ -286,8 +287,9 @@ def main():
     plt.close()
 
     results = dict(model=a.model, dataset=a.dataset, recipe=a.recipe, seed=a.seed, version=a.version,
-                   smoke_test=a.smoke, note=a.note, complete=len(history) >= cfg["epochs"],
-                   epochs_done=len(history), epochs_planned=cfg["epochs"], best_epoch=best["epoch"] + 1,
+                   smoke_test=a.smoke, note=a.note, complete=history[-1]["iter"] >= cfg["max_iters"],
+                   iters_done=history[-1]["iter"], iters_planned=cfg["max_iters"], best_iter=best["iter"],
+                   input_size=cfg["eval_size"],
                    n_train=len(train_df), n_val=len(val_df), **{k: cfg[k] for k in RECIPE_KEYS},
                    train_gpus=world, code_commit=config["code_commit"], val_scores=final, efficiency=efficiency)
     (run_dir / "results.json").write_text(json.dumps(results, indent=2))

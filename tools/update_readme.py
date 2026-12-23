@@ -11,14 +11,15 @@ CANDIDATES = [("DeepLabV3+ MobileNetV2", "deeplabv3plus_mnv2"), ("SegFormer-B0",
               ("TopFormer", "topformer"), ("BiSeNet V1", "bisenetv1"), ("Fast-SCNN", "fastscnn"),
               ("LETNet", "letnet"), ("PP-LiteSeg", "pp_liteseg"), ("ENet", "enet")]
 COLUMNS = [("Shared 42", "idd", "shared", 42), ("Shared 43", "idd", "shared", 43), ("Shared 44", "idd", "shared", 44),
-           ("Own 42", "idd", "own", 42), ("Cityscapes 42", "cityscapes", "shared", 42)]
+           ("Own 42", "idd", "own", 42),
+           ("City 720 42", "cityscapes", "shared", 42), ("City full 42", "cityscapes-full", "shared", 42)]
 
 
 def finished():
     done = set()
     for f in (ROOT / "results").glob("*/results.json"):
         r = json.loads(f.read_text())
-        if r.get("complete") and not r.get("smoke_test"):
+        if r.get("complete") and not r.get("smoke_test") and r.get("iters_planned", 0) >= 40000:
             done.add((r["model"], r.get("dataset", "idd"), r.get("recipe", "own"), r["seed"]))
     return done
 
