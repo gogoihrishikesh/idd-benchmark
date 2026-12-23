@@ -1,0 +1,6 @@
+# OWN recipe (--recipe own): SegFormer (same optimiser as B0)
+optimizer: adamw
+lr: 0.00006
+weight_decay: 0.01
+head_lr_mult: 10.0
+loss: ce

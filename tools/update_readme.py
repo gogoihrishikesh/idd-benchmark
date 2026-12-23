@@ -7,9 +7,11 @@ START, END = "<!-- STATUS:START -->", "<!-- STATUS:END -->"
 # (name shown, name in code). Models not yet in code show as "not added".
 CANDIDATES = [("DeepLabV3+ MobileNetV2", "deeplabv3plus_mnv2"), ("SegFormer-B0", "segformer_b0"),
               ("PIDNet-S", "pidnet_s"), ("BiSeNet V2", "bisenetv2"), ("DDRNet-23-slim", "ddrnet23_slim"),
-              ("STDC1", "stdc1"), ("SeaFormer-S", "seaformer_s"), ("SCTNet", "sctnet"),
-              ("TopFormer", "topformer"), ("BiSeNet V1", "bisenetv1"), ("Fast-SCNN", "fastscnn"),
-              ("LETNet", "letnet"), ("PP-LiteSeg", "pp_liteseg"), ("ENet", "enet")]
+              ("STDC1", "stdc1"), ("LR-ASPP MobileNetV3-L", "lraspp_mnv3"),
+              ("TopFormer-B", "topformer_b"), ("GCNet-S", "gcnet_s"), ("SeaFormer-S", "seaformer_s"), ("SCTNet", "sctnet"),
+              ("BiSeNet V1", "bisenetv1"), ("Fast-SCNN", "fastscnn"),
+              ("LETNet", "letnet"), ("PP-LiteSeg", "pp_liteseg"), ("ENet", "enet"),
+              ("SegFormer-B2 (reference, not lightweight)", "segformer_b2")]
 COLUMNS = [("Shared 42", "idd", "shared", 42), ("Shared 43", "idd", "shared", 43), ("Shared 44", "idd", "shared", 44),
            ("Own 42", "idd", "own", 42),
            ("City 720 42", "cityscapes", "shared", 42), ("City full 42", "cityscapes-full", "shared", 42)]

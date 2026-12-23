@@ -104,6 +104,8 @@ def measure_efficiency(model, cfg, smoke):
     DEV = device()
     amp_ok = DEV == "cuda"
     model.eval()
+    if hasattr(model, "deploy_copy"):                # time the re-parameterised network
+        model = model.deploy_copy()
     H, W = cfg["eval_size"]
     dummy = torch.randn(1, 3, H, W, device=DEV)
     with torch.no_grad():

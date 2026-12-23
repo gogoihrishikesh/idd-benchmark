@@ -1,0 +1,6 @@
+# OWN recipe (--recipe own): LR-ASPP. NOT an official recipe (none was checked): a plain SGD setting.
+optimizer: sgd
+lr: 0.01
+weight_decay: 0.0005
+head_lr_mult: 1.0
+loss: ce

@@ -69,7 +69,7 @@ def stubs(extra=None):
 
     layers = dict(ConvModule=ConvModule, build_norm_layer=build_norm_layer,
                   build_activation_layer=build_activation_layer)
-    mods = {"mmcv": module(), "mmcv.cnn": module(**layers), "mmcv.runner": module(_load_checkpoint=None),
+    mods = {"mmcv": module(), "mmcv.cnn": module(**layers), "mmcv.runner": module(_load_checkpoint=None, BaseModule=BaseModule),
             "mmengine": module(), "mmengine.model": module(BaseModule=BaseModule, ModuleList=nn.ModuleList,
                                                            Sequential=nn.Sequential),
             "mmengine.model.utils": module(_BatchNormXd=nn.modules.batchnorm._BatchNorm),
