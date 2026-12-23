@@ -1,5 +1,5 @@
 # SHARED recipe: identical for every model (--recipe shared).
-# The learning rate is PROVISIONAL: test it on one CNN and on SegFormer, then freeze it.
+# Learning rate 0.0003 chosen from 10k-iteration tests on SegFormer-B0 and BiSeNet V2. Frozen: do not tune per model.
 optimizer: adamw
 lr: 0.0003
 weight_decay: 0.01

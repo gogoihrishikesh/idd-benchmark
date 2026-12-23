@@ -44,7 +44,7 @@ Run names are `<model>_<dataset>_<recipe>_seed<seed>_<version>`. The first SegFo
 | `train.py` | train, evaluate and publish one run |
 | `compare.py` | tables, chart, side-by-side predictions, same-GPU FPS |
 | `configs/common.yaml` | settings shared by all models (data paths, crop, iterations) |
-| `configs/shared.yaml` | the shared recipe (learning rate still to be confirmed) |
+| `configs/shared.yaml` | the shared recipe (learning rate 0.0003) |
 | `configs/<model>.yaml` | each model's own recipe |
 | `configs/cityscapes.yaml` | Cityscapes paths and sizes |
 | `tools/update_readme.py` | rebuilds the progress table (run by GitHub Actions) |
