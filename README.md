@@ -63,6 +63,7 @@ Run names are `<model>_<dataset>_<recipe>_seed<seed>_<version>`. The first SegFo
 ## Each run
 Set model, seed, version. GPU T4 x2, Internet on. Smoke test, then `SMOKE_TEST = False` and Save & Run All.
 To resume, run again with the same settings.
+`SEED = "42,43"` runs the seeds one after another in one session; a finished seed is skipped on the next run.
 
 ## Saved mask cache (optional)
 Run `notebooks/make_cache.ipynb` once. Attach the private dataset it creates to the run notebook (keep the IDD dataset attached).
