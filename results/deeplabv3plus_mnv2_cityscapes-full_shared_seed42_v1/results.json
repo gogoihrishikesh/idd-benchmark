@@ -1,0 +1,47 @@
+{
+  "model": "deeplabv3plus_mnv2",
+  "dataset": "cityscapes-full",
+  "recipe": "shared",
+  "seed": 42,
+  "version": "v1",
+  "smoke_test": false,
+  "note": "",
+  "complete": true,
+  "iters_done": 40000,
+  "iters_planned": 40000,
+  "best_iter": 40000,
+  "input_size": [
+    1024,
+    2048
+  ],
+  "n_train": 2975,
+  "n_val": 500,
+  "optimizer": "adamw",
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "head_lr_mult": 1.0,
+  "loss": "ce",
+  "ohem_thresh": null,
+  "ohem_keep": null,
+  "train_gpus": 2,
+  "code_commit": "50185e2d73cd8268e7fc39761f0caa5693e4a118",
+  "val_scores": {
+    "both": {
+      "miou19": 74.28572683934327,
+      "pixacc": 95.59241863879149
+    },
+    "cityscapes": {
+      "miou19": 74.28572683934327,
+      "pixacc": 95.59241863879149
+    }
+  },
+  "efficiency": {
+    "params_M": 2.719,
+    "GMACs": 44.72,
+    "input": "2048x1024",
+    "fps_fp32": 12.9,
+    "fps_amp": 25.5,
+    "device": "Tesla T4",
+    "torch": "2.11.0+cu130"
+  }
+}

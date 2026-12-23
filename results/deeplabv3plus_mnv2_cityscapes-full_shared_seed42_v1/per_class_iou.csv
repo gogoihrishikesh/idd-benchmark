@@ -1,0 +1,20 @@
+class,IoU
+road,97.94
+sidewalk,83.66
+building,91.61
+wall,45.57
+fence,57.4
+pole,61.7
+traffic light,65.77
+traffic sign,75.92
+vegetation,91.73
+terrain,60.97
+sky,94.14
+person,79.11
+rider,56.51
+car,94.18
+truck,67.99
+bus,81.8
+train,72.01
+motorcycle,58.18
+bicycle,75.24
