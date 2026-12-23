@@ -8,7 +8,7 @@
 | DeepLabV3+ MobileNetV2 | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegFormer-B0 | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | PIDNet-S | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| BiSeNet V2 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| BiSeNet V2 | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | DDRNet-23-slim | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | STDC1 | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | GCNet-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
@@ -21,7 +21,7 @@
 | PP-LiteSeg | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | ENet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
-✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **4**. Updated automatically when results are added or deleted.
+✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **5**. Updated automatically when results are added or deleted.
 <!-- STATUS:END -->
 
 One training pipeline, one file and one recipe per model.
