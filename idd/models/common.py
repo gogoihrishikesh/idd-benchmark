@@ -109,7 +109,8 @@ def load_matching(net, path, label):
     import torch
     ck = torch.load(path, map_location="cpu", weights_only=False)
     own = net.state_dict()
-    sd = {k[7:] if k.startswith("module.") else k: v for k, v in ck.get("state_dict", ck).items()}
+    weights = next((ck[k] for k in ("state_dict_ema", "state_dict", "model") if k in ck), ck)
+    sd = {k[7:] if k.startswith("module.") else k: v for k, v in weights.items()}
     good = {k: v for k, v in sd.items() if k in own and v.shape == own[k].shape}
     if len(good) <= 100:
         raise RuntimeError(f"only {len(good)} pretrained tensors matched: wrong weights file?")

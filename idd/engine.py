@@ -62,10 +62,10 @@ def set_seed(s):
 
 
 def build_optimizer(net, cfg, is_head):
-    # groups: (is decoder head, is norm/bias). Norm and bias get no weight decay.
+    # groups: (is decoder head, no weight decay). Norm, bias and position embeddings get none.
     groups = {}
     for n, p in net.named_parameters():
-        groups.setdefault((is_head(n), p.ndim <= 1), []).append(p)
+        groups.setdefault((is_head(n), p.ndim <= 1 or "pos_emb" in n), []).append(p)
     param_groups = [{"params": ps, "weight_decay": 0.0 if no_wd else cfg["weight_decay"],
                      "lr_mult": cfg["head_lr_mult"] if head else 1.0}
                     for (head, no_wd), ps in groups.items()]

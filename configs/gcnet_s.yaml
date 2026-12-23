@@ -1,0 +1,8 @@
+# OWN recipe (--recipe own): official GCNet optimiser and OHEM (without the Cityscapes class weights)
+optimizer: sgd
+lr: 0.01
+weight_decay: 0.0005
+head_lr_mult: 1.0
+loss: ohem
+ohem_thresh: 0.9
+ohem_keep: 131072
