@@ -4,10 +4,10 @@ Runs as a separate process (python -m idd.storage ...) so that network clients a
 forked into the training workers and a failed upload cannot kill training.
 A repo id starting with "local:" uses a folder instead of Hugging Face (for testing).
 """
-import os, shutil, subprocess, sys, time
+import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
-SMALL = ["config.json", "results.json", "history.csv", "per_class_iou.csv", "confusion_26.npy",
+SMALL = ["config.json", "results.json", "history.csv", "per_class_iou.csv", "confusion.npy",
          "train.log", "curves.png", "predictions.png"]
 EVERYTHING = SMALL + ["best.pt", "last.pt"]
 
@@ -67,9 +67,18 @@ def git(repo_dir, *args, check=True):
     return subprocess.run(["git", "-C", str(repo_dir), *args], check=check, capture_output=True, text=True, timeout=300)
 
 
+def bar(label, done, total, note=""):
+    """One progress line, redrawn in place."""
+    filled = int(24 * done / total)
+    end = "\n" if done >= total else ""
+    print(f"\r  {label:<22} [{'#' * filled}{'-' * (24 - filled)}] {note:<28}", end=end, flush=True)
+
+
 def push_github(repo_dir, paths, message, tries=4):
     """Commit the given paths and push. Each run has its own folder, so rebasing does not conflict."""
     repo_dir = Path(repo_dir)
+    label = "GitHub"
+    bar(label, 1, 4, "committing")
     if not git(repo_dir, "config", "user.email", check=False).stdout.strip():
         git(repo_dir, "config", "user.name", "idd-runner")
         git(repo_dir, "config", "user.email", "idd-runner@users.noreply.github.com")
@@ -77,12 +86,15 @@ def push_github(repo_dir, paths, message, tries=4):
     if git(repo_dir, "diff", "--cached", "--quiet", check=False).returncode != 0:
         git(repo_dir, "commit", "-m", message)
     for i in range(1, tries + 1):
-        pulled = git(repo_dir, "pull", "--rebase", "--autostash", check=False)
-        if pulled.returncode == 0 and git(repo_dir, "push", "origin", "HEAD", check=False).returncode == 0:
-            return True
+        bar(label, 2, 4, "syncing")
+        if git(repo_dir, "pull", "--rebase", "--autostash", check=False).returncode == 0:
+            bar(label, 3, 4, "pushing")
+            if git(repo_dir, "push", "origin", "HEAD", check=False).returncode == 0:
+                bar(label, 4, 4, "pushed")
+                return True
         git(repo_dir, "rebase", "--abort", check=False)
         time.sleep(5 * i)
-    print("WARNING: could not push to GitHub. The files are still in the run folder.", flush=True)
+    print("\n  WARNING: could not push to GitHub. The files are still in the run folder.", flush=True)
     return False
 
 
@@ -95,15 +107,28 @@ def publish_results(repo_dir, run, run_dir):
     return push_github(repo_dir, [f"results/{run}"], f"results: {run}")
 
 
-def call(action, repo, run, run_dir, timeout=1800):
-    """Run upload/download in a child process. Returns True on success."""
+def call(action, repo, run, run_dir, timeout=1800, label=None):
+    """Run upload/download in a child process, showing one line. Returns True on success."""
     root = Path(__file__).resolve().parents[1]
-    try:
-        return subprocess.run([sys.executable, "-m", "idd.storage", action, repo, run, str(run_dir)],
-                              cwd=root, timeout=timeout).returncode == 0
-    except subprocess.TimeoutExpired:
-        print(f"{action} timed out", flush=True)
-        return False
+    label = label or f"Hugging Face {action}"
+    env = dict(os.environ, HF_HUB_DISABLE_PROGRESS_BARS="1")
+    start, step = time.time(), 0
+    with tempfile.TemporaryFile("w+") as output:
+        proc = subprocess.Popen([sys.executable, "-m", "idd.storage", action, repo, run, str(run_dir)],
+                                cwd=root, env=env, stdout=output, stderr=subprocess.STDOUT)
+        while proc.poll() is None and time.time() - start < timeout:
+            step = step % 22 + 1            # moving marker: the library gives no byte count here
+            bar(label, step, 24, f"working {int(time.time() - start)}s")
+            time.sleep(3)
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        ok = proc.returncode == 0
+        bar(label, 1, 1, f"{'done' if ok else 'FAILED'} in {int(time.time() - start)}s")
+        if not ok:
+            output.seek(0)
+            print("".join(output.readlines()[-8:]), flush=True)
+    return ok
 
 
 if __name__ == "__main__":

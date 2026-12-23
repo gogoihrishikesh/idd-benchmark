@@ -1,5 +1,8 @@
-# official repo config
+# OWN recipe (--recipe own): official CoinCheung config
 optimizer: sgd
 lr: 0.005
 weight_decay: 0.001
 head_lr_mult: 10.0
+loss: ohem
+ohem_thresh: 0.7
+ohem_keep: 0       # 0 = 1/16 of labelled pixels

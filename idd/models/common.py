@@ -1,4 +1,4 @@
-import importlib.util, os, subprocess
+import importlib.util, math, os, subprocess
 from pathlib import Path
 
 import torch.nn as nn
@@ -10,7 +10,31 @@ SCRATCH = Path(os.environ.get("IDD_SCRATCH", "/kaggle/temp"))
 
 
 def cross_entropy(out, y):
-    return F.cross_entropy(out, y, ignore_index=IGNORE)
+    """Mean over labelled pixels (0 if a batch has none)."""
+    total = F.cross_entropy(out, y, ignore_index=IGNORE, reduction="sum")
+    return total / (y != IGNORE).sum().clamp(min=1)
+
+
+def make_criterion(cfg):
+    """Pixel loss chosen by the recipe: plain cross-entropy, or OHEM (hardest pixels only)."""
+    if cfg.get("loss", "ce") == "ce":
+        return cross_entropy
+    limit, keep = -math.log(cfg["ohem_thresh"]), int(cfg["ohem_keep"])
+
+    def ohem(out, y):
+        losses = F.cross_entropy(out.float(), y, ignore_index=IGNORE, reduction="none")[y != IGNORE]
+        if not losses.numel():
+            return out.sum() * 0
+        n_min = min(keep or losses.numel() // 16, losses.numel())
+        hard = losses[losses > limit]
+        if hard.numel() < n_min:
+            hard = losses.topk(max(n_min, 1)).values
+        return hard.mean()
+    return ohem
+
+
+def standard_loss(out, y, criterion):
+    return criterion(out, y)
 
 
 def cbr(i, o, k=1, d=1, g=1):
@@ -46,20 +70,32 @@ def load_py(path, name):                          # import one file without runn
     return mod
 
 
+def action_needed(lines):
+    bar = "!" * 78
+    print("\n".join(["", bar, "  ACTION NEEDED", bar, *["  " + l for l in lines], bar, ""]), flush=True)
+
+
 def gdrive_weights(pattern, filename, gdrive_id, help_text):
     import glob
     found = glob.glob(f"/kaggle/input/**/{pattern}", recursive=True)
     if found:
+        print(f"weights: using attached {found[0]}")
         return found[0]
     out = SCRATCH / filename
     if not out.exists():
+        print(f"weights: {filename} is not attached, trying to download it")
+        SCRATCH.mkdir(parents=True, exist_ok=True)
         try:
             import gdown
-            gdown.download(id=gdrive_id, output=str(out), quiet=False)
+            gdown.download(id=gdrive_id, output=str(out), quiet=True)
         except Exception as e:
             print("download failed:", e)
     if not out.exists():
-        raise FileNotFoundError(help_text)
+        action_needed([f"Add the pretrained weights file  {filename}",
+                       "1. " + help_text,
+                       "2. Upload it to your private Kaggle dataset (for example idd-pretrained)",
+                       "3. Attach that dataset to this notebook (Add Input) and run again"])
+        raise FileNotFoundError(f"missing pretrained weights: {filename}")
     return str(out)
 
 

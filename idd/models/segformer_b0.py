@@ -1,7 +1,7 @@
 """SegFormer-B0: ImageNet MiT-B0 encoder, fresh all-MLP decoder."""
 import torch.nn as nn
 
-from .common import upsample, cross_entropy as loss
+from .common import upsample, standard_loss as loss
 
 
 class SegFormerB0(nn.Module):

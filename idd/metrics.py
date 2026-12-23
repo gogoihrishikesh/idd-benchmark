@@ -1,15 +1,15 @@
-"""One 26x26 confusion matrix, merged to get the 16-class and 7-class scores."""
+"""One confusion matrix per evaluation, merged to get the coarser IDD scores."""
 import numpy as np
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
 
-from .labels import L3_TO_L1, L3_TO_L2, NUM_CLASSES, IGNORE
+from .labels import IGNORE
 
 
-def confusion(pred, gt):
+def confusion(pred, gt, n):
     keep = gt != IGNORE
-    return torch.bincount(gt[keep] * NUM_CLASSES + pred[keep], minlength=NUM_CLASSES**2).reshape(NUM_CLASSES, NUM_CLASSES)
+    return torch.bincount(gt[keep] * n + pred[keep], minlength=n**2).reshape(n, n)
 
 
 def merge(cm, mapping):
@@ -23,19 +23,20 @@ def iou_from(cm):
     return np.where(union > 0, tp / np.maximum(union, 1), np.nan)
 
 
-def scores(cm):
+def scores(cm, spec):
     cm = cm.astype(np.float64)
-    return dict(miou26=100*np.nanmean(iou_from(cm)),
-                miou16=100*np.nanmean(iou_from(merge(cm, L3_TO_L2))),
-                miou7=100*np.nanmean(iou_from(merge(cm, L3_TO_L1))),
-                pixacc=100*np.diag(cm).sum()/max(cm.sum(), 1))
+    out = {spec.main: 100*np.nanmean(iou_from(cm))}
+    for key, mapping in spec.merges.items():
+        out[key] = 100*np.nanmean(iou_from(merge(cm, mapping)))
+    out["pixacc"] = 100*np.diag(cm).sum()/max(cm.sum(), 1)
+    return out
 
 
 @torch.no_grad()
-def evaluate(net, loader, device, tq, desc="Validating", show=True, distributed=False):
+def evaluate(net, loader, device, tq, num_classes, desc="Validating", show=True, distributed=False):
     net.eval()
     amp = device == "cuda"
-    cm = torch.zeros(NUM_CLASSES, NUM_CLASSES, dtype=torch.int64, device=device)
+    cm = torch.zeros(num_classes, num_classes, dtype=torch.int64, device=device)
     loss_sum, n = 0.0, 0
     for x, y in tq(loader, desc=desc, unit="batch", leave=False, disable=not show):
         x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
@@ -44,7 +45,7 @@ def evaluate(net, loader, device, tq, desc="Validating", show=True, distributed=
             loss = F.cross_entropy(out, y, ignore_index=IGNORE)
         loss_sum += loss.item() * x.size(0)
         n += x.size(0)
-        cm += confusion(out.argmax(1), y)
+        cm += confusion(out.argmax(1), y, num_classes)
     if distributed:                                  # add up the shards from all GPUs
         totals = torch.tensor([loss_sum, n], dtype=torch.float64, device=device)
         dist.all_reduce(cm)

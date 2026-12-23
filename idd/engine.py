@@ -30,9 +30,19 @@ def device():
     return DEVICE
 
 
+def section(title, run_dir=None):
+    log(f"\n{'=' * 78}\n  {title}\n{'=' * 78}", run_dir)
+
+
+def pairs(items, run_dir=None):
+    width = max(len(k) for k in items)
+    for k, v in items.items():
+        log(f"  {k:<{width}} : {v}", run_dir)
+
+
 def tq(it=None, **kw):
     kw.setdefault("file", sys.stdout)
-    kw.setdefault("ncols", 115)
+    kw.setdefault("ncols", 90)
     kw.setdefault("mininterval", 10)
     kw.setdefault("dynamic_ncols", False)
     return _tqdm(it, **kw)
@@ -87,7 +97,7 @@ def train_one_epoch(job, epoch, net, loader, optimizer, scaler, rank):
         x, y = x.to(DEV, non_blocking=True), y.to(DEV, non_blocking=True)
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(DEV, enabled=amp):
-            loss = job["module"].loss(net(x), y)
+            loss = job["module"].loss(net(x), y, job["criterion"])
         scaler.scale(loss).backward()
         scaler.step(optimizer)
         scaler.update()
@@ -112,15 +122,20 @@ def fmt(sec):
     return f"{h:d}:{m:02d}:{s:02d}"
 
 
-COLS = (f"{'epoch':>7} | {'train loss':>10} | {'val loss':>8} | {'mIoU-26':>7} | {'mIoU-16':>7} | {'mIoU-7':>6} | "
-        f"{'pix acc':>7} | {'lr':>8} | {'time':>7} | {'run ETA':>8} | best")
-LINE = "-" * len(COLS)
+LABELS = {"miou26": "mIoU-26", "miou19": "mIoU-19", "miou16": "mIoU-16", "miou7": "mIoU-7", "pixacc": "pix acc"}
 
 
-def row_text(h, epochs):
-    return (f"{h['epoch']:>3}/{epochs:<3} | {h['train_loss']:>10.4f} | {h['val_loss']:>8.4f} | {h['miou26']:>7.2f} | "
-            f"{h['miou16']:>7.2f} | {h['miou7']:>6.2f} | {h['pixacc']:>7.2f} | {h['lr']:>8.2e} | "
-            f"{fmt(h['seconds']):>7} | {fmt(h['seconds'] * (epochs - h['epoch'])):>8} | {'*' if h['is_best'] else ''}")
+def header(spec):
+    cols = f"{'epoch':>9} | {'train':>7} | {'val':>7} | " + " | ".join(f"{LABELS[k]:>7}" for k in [*spec.score_keys, "pixacc"])
+    cols += f" | {'time':>7} | {'ETA':>8} | best"
+    return cols, "-" * len(cols)
+
+
+def row_text(h, epochs, spec):
+    epoch = f"{h['epoch']}/{epochs}"
+    text = f"{epoch:>9} | {h['train_loss']:>7.4f} | {h['val_loss']:>7.4f} | "
+    text += " | ".join(f"{h[k]:>7.2f}" for k in [*spec.score_keys, "pixacc"])
+    return text + f" | {fmt(h['seconds']):>7} | {fmt(h['seconds'] * (epochs - h['epoch'])):>8} | {'  *' if h['is_best'] else ''}"
 
 
 def save_atomic(obj, path):
@@ -130,6 +145,8 @@ def save_atomic(obj, path):
 
 def train_worker(rank, world, port, job):
     cfg, run_dir, DEV = job["cfg"], job["run_dir"], device()
+    spec = job["spec"]
+    cols, rule = header(spec)
     amp = DEV == "cuda"
     ddp, main = world > 1, rank == 0
     if amp:
@@ -163,9 +180,11 @@ def train_worker(rank, world, port, job):
                             **loader_kw)
     if main:
         if hist:
-            log(f"resuming at epoch {start_epoch + 1}", run_dir)
-        log(f"{world} process(es) | batch {cfg['batch_size'] // world} each | {len(train_loader)} iters/epoch", run_dir)
-        log(f"{LINE}\n{COLS}\n{LINE}", run_dir)
+            log(f"  resuming at epoch {start_epoch + 1}", run_dir)
+        log(f"  {world} process(es) | batch {cfg['batch_size'] // world} each | {len(train_loader)} iters/epoch\n", run_dir)
+        log(f"{rule}\n{cols}\n{rule}", run_dir)
+        for old in hist:
+            print(row_text(old, cfg["epochs"], spec), flush=True)
 
     last_seconds, done_now = (hist[-1]["seconds"] if hist else 0), 0
     for epoch in range(start_epoch, cfg["epochs"]):
@@ -175,29 +194,29 @@ def train_worker(rank, world, port, job):
             dist.broadcast(stop, src=0)          # every GPU must stop at the same epoch
         if stop.item():
             if main:
-                log(f"{LINE}\nStopped cleanly. Run again with the same settings to resume.", run_dir)
+                log(f"{rule}\n  Stopped cleanly. Run again with the same settings to resume.", run_dir)
             break
         t0 = time.time()
         train_loss, lr = train_one_epoch(job, epoch, net, train_loader, optimizer, scaler, rank)
-        cm, val_loss = evaluate(base, val_loader, DEV, tq, desc=f"Validating ep {epoch+1}", show=main, distributed=ddp)
+        cm, val_loss = evaluate(base, val_loader, DEV, tq, spec.num_classes, desc=f"Validating ep {epoch+1}", show=main, distributed=ddp)
         last_seconds, done_now = time.time() - t0, done_now + 1
         if not main:
             continue
-        s = scores(cm)
-        is_best = s["miou26"] >= best
-        best = max(best, s["miou26"])
+        s = scores(cm, spec)
+        is_best = s[spec.main] >= best
+        best = max(best, s[spec.main])
         h = dict(epoch=epoch+1, train_loss=train_loss, val_loss=val_loss, lr=lr, seconds=last_seconds,
                  is_best=is_best, **s)
         hist.append(h)
         if is_best:
-            save_atomic({"model": base.state_dict(), "epoch": epoch, "miou26": best}, run_dir / "best.pt")
+            save_atomic({"model": base.state_dict(), "epoch": epoch, spec.main: best}, run_dir / "best.pt")
         save_atomic({"model": base.state_dict(), "optimizer": optimizer.state_dict(), "scaler": scaler.state_dict(),
                      "epoch": epoch, "best": best, "history": hist}, run_dir / "last.pt")
         pd.DataFrame(hist).to_csv(run_dir / "history.csv", index=False)
-        log(row_text(h, cfg["epochs"]), run_dir)
+        log(row_text(h, cfg["epochs"], spec), run_dir)
         if job["hf_repo"] and (epoch + 1) % cfg["upload_every"] == 0:
-            if not storage.call("upload", job["hf_repo"], job["run"], run_dir):
-                log("WARNING: checkpoint upload failed, will try again later", run_dir)
+            if not storage.call("upload", job["hf_repo"], job["run"], run_dir, label="checkpoint upload"):
+                log("  WARNING: checkpoint upload failed, will try again later", run_dir)
     if ddp:
         dist.barrier()
         dist.destroy_process_group()

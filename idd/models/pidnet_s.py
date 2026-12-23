@@ -1,4 +1,4 @@
-"""Official PIDNet-S (pinned commit). Plain cross-entropy instead of the official OHEM."""
+"""Official PIDNet-S (pinned commit). The recipe chooses plain CE or OHEM."""
 import sys
 
 import torch
@@ -23,8 +23,7 @@ class PIDNetS(nn.Module):
         if pretrained:
             path = gdrive_weights("PIDNet_S_ImageNet*", "PIDNet_S_ImageNet.pth.tar",
                                   "1hIBp_8maRr60-B3PF0NVtaA6TYBvO4y-",
-                                  "PIDNet-S ImageNet weights not found. Download PIDNet_S_ImageNet.pth.tar from the "
-                                  "PIDNet GitHub README, upload it as a Kaggle dataset and attach it.")
+                                  "Download it from the link in the README of github.com/XuJiacong/PIDNet")
             load_matching(self.net, path, "PIDNet-S")
 
     def forward(self, x):
@@ -40,7 +39,7 @@ def boundary_target(y):
     return F.max_pool2d(F.pad(edge, (1, 2, 1, 2)), 4, 1)[:, 0]
 
 
-def loss(out, y):
+def loss(out, y, criterion):
     p, main, d = out
     d = d[:, 0].float()
     edge = boundary_target(y)
@@ -48,9 +47,8 @@ def loss(out, y):
     weight = torch.where(edge > 0, 1 - pos, pos)  # balance the few edge pixels against the rest
     loss_bd = 20.0 * F.binary_cross_entropy_with_logits(d, edge, weight=weight)
     y_edge = torch.where(torch.sigmoid(d.detach()) > 0.8, y, torch.full_like(y, IGNORE))
-    loss_sb = F.cross_entropy(main, y_edge, ignore_index=IGNORE, reduction="sum") / (y_edge != IGNORE).sum().clamp(min=1)
-    return (0.4 * F.cross_entropy(p, y, ignore_index=IGNORE)
-            + F.cross_entropy(main, y, ignore_index=IGNORE) + loss_bd + loss_sb)
+    loss_sb = criterion(main, y_edge)
+    return 0.4 * criterion(p, y) + criterion(main, y) + loss_bd + loss_sb
 
 
 def build(num_classes, pretrained):

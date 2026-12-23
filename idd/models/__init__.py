@@ -2,9 +2,9 @@
 
 To add a model: create idd/models/<name>.py with
     build(num_classes, pretrained) -> nn.Module   (eval mode returns full-size logits)
-    loss(output, target)                          (output = what the model returns in training)
+    loss(output, target, criterion)               (output = what the model returns in training)
     is_head(param_name) -> bool                   (which parameters get lr * head_lr_mult)
-and configs/<name>.yaml with its recipe.
+and configs/<name>.yaml with its OWN recipe.
 """
 import importlib
 from pathlib import Path

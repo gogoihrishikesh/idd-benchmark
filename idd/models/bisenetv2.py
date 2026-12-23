@@ -1,8 +1,8 @@
-"""Official CoinCheung/BiSeNet V2 (pinned commit). Plain CE on main + 4 auxiliary outputs."""
+"""Official CoinCheung/BiSeNet V2 (pinned commit). Main + 4 auxiliary outputs, equal weights."""
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .common import get_repo, load_py, cross_entropy
+from .common import get_repo, load_py
 
 COMMIT = "c299a2fe944674d0a97abfe3bae72c74ae8c740b"
 
@@ -28,8 +28,8 @@ class BiSeNetV2(nn.Module):
         return out[..., :H, :W]
 
 
-def loss(out, y):
-    return sum(cross_entropy(o, y) for o in out)
+def loss(out, y, criterion):
+    return sum(criterion(o, y) for o in out)
 
 
 def build(num_classes, pretrained):

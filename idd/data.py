@@ -10,6 +10,7 @@ import torch
 from PIL import Image, ImageDraw
 from torch.utils.data import Dataset
 
+from . import datasets
 from .labels import NAME_TO_L3, IGNORE
 
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
@@ -41,8 +42,23 @@ def index_part(part, root):
     return rows
 
 
+def index_cityscapes(part, root):
+    root = Path(root)
+    if not root.exists():
+        raise FileNotFoundError(f"{root} not found. Copy the path from the Kaggle 'Input' panel into configs/cityscapes.yaml")
+    imgs = {key_of(p, "_leftImg8bit"): p for p in root.rglob("*_leftImg8bit.png")}
+    labels = {key_of(p, "_gtFine"): p for p in root.rglob("*_gtFine_labelIds.png")}
+    rows = [dict(part=part, split=k[0], img=str(imgs[k]), json=str(j), key=f"{part}__{k[0]}__{k[1]}__{k[2]}")
+            for k, j in sorted(labels.items()) if k[0] in ("train", "val") and k in imgs]
+    print(f"{part}: {len(rows)} labelled pairs")
+    return rows
+
+
 def index_dataset(cfg, smoke=False, allow_count_mismatch=False):
-    df = pd.DataFrame([r for part, root in cfg["roots"].items() for r in index_part(part, root)])
+    index = index_cityscapes if cfg.get("dataset") == "cityscapes" else index_part
+    df = pd.DataFrame([r for part, root in cfg["roots"].items() for r in index(part, root)])
+    if not len(df):
+        raise RuntimeError(f"no labelled images found under {list(cfg['roots'].values())}")
     if smoke:
         df = pd.concat([df[(df.split == s) & (df.part == p)].head(n)
                         for s, n in (("train", 16), ("val", 4)) for p in cfg["roots"]])
@@ -129,7 +145,34 @@ def with_cache_paths(df, cache):
     return df
 
 
+def city_label(job):
+    """Cityscapes labelIds -> 19 trainIds. The images are used as they are."""
+    row, out = job
+    if out.exists():
+        return
+    lut = np.full(256, IGNORE, np.uint8)
+    lut[datasets.CITY_IDS] = np.arange(19)
+    Image.fromarray(lut[np.array(Image.open(row["json"]))]).save(out)
+
+
+def build_cityscapes_cache(df, cfg, smoke, tq):
+    out = Path(cfg["cache_dir"]) / ("smoke" if smoke else "full")
+    out.mkdir(parents=True, exist_ok=True)
+    jobs = [(r, out / f"{r['key']}.png") for r in df.to_dict("records")]
+    with Pool(cfg["num_workers"]) as pool:
+        for _ in tq(pool.imap_unordered(city_label, jobs, chunksize=8), total=len(jobs),
+                    desc="Converting labels", unit="img", leave=False):
+            pass
+    df = df.copy()
+    df["img_c"] = df["img"]
+    df["lbl_c"] = [str(j[1]) for j in jobs]
+    print(f"prepared {len(df)} label maps")
+    return df
+
+
 def build_cache(df, cfg, smoke, tq):
+    if cfg.get("dataset") == "cityscapes":
+        return build_cityscapes_cache(df, cfg, smoke, tq)
     saved = find_prebuilt(df, cfg)
     if saved:
         print(f"using saved cache: {saved}")
@@ -153,6 +196,7 @@ class IDD(Dataset):
     def __init__(self, frame, train, cfg):
         self.imgs, self.lbls, self.train = frame.img_c.tolist(), frame.lbl_c.tolist(), train
         self.crop, self.scale = tuple(cfg["crop_size"]), tuple(cfg["scale_range"])
+        self.lut = datasets.get(cfg.get("dataset", "idd")).lut      # 16- or 7-class training
 
     def __len__(self):
         return len(self.imgs)
@@ -181,6 +225,8 @@ class IDD(Dataset):
     def __getitem__(self, i):
         img = cv2.cvtColor(cv2.imread(self.imgs[i]), cv2.COLOR_BGR2RGB)
         m = np.array(Image.open(self.lbls[i]))
+        if self.lut is not None:
+            m = self.lut[m]
         if self.train:
             img, m = self.augment(img, m)
         x = (img.astype(np.float32) / 255.0 - MEAN) / STD

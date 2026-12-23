@@ -1,11 +1,15 @@
 """Train, evaluate and publish ONE run.
 
-    python train.py --model bisenetv2 --seed 42 --version v1 --hf-repo USER/idd-checkpoints
+    python train.py --model bisenetv2 --recipe shared --dataset idd --seed 42 --version v1 --hf-repo USER/idd-checkpoints
 """
 import os
 os.environ["PYTORCH_NVML_BASED_CUDA_CHECK"] = "1"   # GPU checks must not start CUDA before we fork
+os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+os.environ["TRANSFORMERS_VERBOSITY"] = "error"
 
-import argparse, json, platform, socket, subprocess, sys, time
+import argparse, json, platform, socket, subprocess, sys, time, warnings
+warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore", category=FutureWarning)
 from pathlib import Path
 
 import cv2
@@ -19,23 +23,24 @@ import torch.multiprocessing as mp
 import yaml
 from torch.utils.data import DataLoader
 
-from idd import models, storage
+from idd import datasets, models, storage
 from idd.data import IDD, index_dataset, build_cache, seed_worker
-from idd.engine import train_worker, device, tq, log, set_seed
-from idd.labels import NAMES26, NUM_CLASSES, colorize
+from idd.engine import train_worker, device, tq, log, set_seed, section, pairs, LABELS
 from idd.metrics import evaluate, scores, iou_from
-from idd.models.common import deploy_params
+from idd.models.common import deploy_params, make_criterion
 
 ROOT = Path(__file__).resolve().parent
+RECIPE_KEYS = ("optimizer", "lr", "weight_decay", "head_lr_mult", "loss", "ohem_thresh", "ohem_keep")
 # A resumed run must have exactly the same values for these.
-LOCKED = ["model", "seed", "version", "smoke", "optimizer", "lr", "weight_decay", "head_lr_mult", "momentum",
-          "eval_size", "crop_size", "scale_range", "batch_size", "epochs", "warmup_iters", "pretrained",
-          "n_train", "n_val"]
+LOCKED = ["model", "dataset", "recipe", "seed", "version", "smoke", *RECIPE_KEYS, "momentum", "eval_size",
+          "crop_size", "scale_range", "batch_size", "epochs", "warmup_iters", "pretrained", "n_train", "n_val"]
 
 
 def parse():
     p = argparse.ArgumentParser()
     p.add_argument("--model", required=True, choices=models.available())
+    p.add_argument("--recipe", default="shared", choices=["shared", "own"])
+    p.add_argument("--dataset", default="idd", choices=list(datasets.SPECS))
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--version", default="v1")
     p.add_argument("--note", default="")
@@ -56,9 +61,20 @@ def parse():
     return a
 
 
+def read_yaml(path):
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+
 def load_config(a):
-    cfg = yaml.safe_load(open(a.common))
-    cfg.update(yaml.safe_load(open(models.CONFIGS / f"{a.model}.yaml")))
+    cfg = read_yaml(a.common)
+    if a.dataset == "cityscapes":
+        cfg.update(read_yaml(Path(a.common).parent / "cityscapes.yaml"))
+    recipe = models.CONFIGS / (f"{a.model}.yaml" if a.recipe == "own" else "shared.yaml")
+    cfg.update(read_yaml(recipe))
+    cfg["dataset"] = a.dataset
+    cfg.setdefault("ohem_thresh", None)
+    cfg.setdefault("ohem_keep", None)
     if a.smoke:
         cfg.update(epochs=2, batch_size=4, val_batch=2, warmup_iters=4)
     for k in ("lr", "weight_decay", "head_lr_mult", "optimizer", "epochs", "batch_size"):
@@ -135,6 +151,7 @@ def main():
     cv2.setNumThreads(0)
     torch.set_num_threads(1)                         # safe forking later
     cfg = load_config(a)
+    spec = datasets.get(a.dataset)
     set_seed(a.seed)
     DEV = device()
     torch.backends.cudnn.benchmark = True
@@ -142,42 +159,53 @@ def main():
     if cfg["batch_size"] % world:
         raise ValueError("batch_size must divide evenly by the number of GPUs")
 
-    run = f"{a.model}_seed{a.seed}_{a.version}" + ("_smoke" if a.smoke else "")
+    run = f"{a.model}_{a.dataset}_{a.recipe}_seed{a.seed}_{a.version}" + ("_smoke" if a.smoke else "")
     run_dir = Path(cfg["work_dir"]) / run
     run_dir.mkdir(parents=True, exist_ok=True)
     hf_repo = "" if a.no_hf else a.hf_repo
-    if hf_repo and not storage.call("download", hf_repo, run, run_dir):
-        raise RuntimeError("could not check Hugging Face for an earlier run: fix this first (token, repo, Internet)")
-    names = gpu_names()
-    log(f"run: {run} | device: {DEV} | GPUs: {world} {names}", run_dir)
 
+    section(f"RUN  {run}")
+    names = gpu_names()
+    pairs({"model": a.model, "dataset": f"{a.dataset} ({spec.num_classes} classes)", "recipe": a.recipe,
+           "seed": a.seed, "device": f"{world} x {names[0]}"})
+    if hf_repo and not storage.call("download", hf_repo, run, run_dir, label="earlier checkpoint"):
+        raise RuntimeError("could not check Hugging Face for an earlier run: fix this first (token, repo, Internet)")
+
+    section("MODEL AND PRETRAINED WEIGHTS", run_dir)      # first, so a missing weights file stops early
+    module = models.get(a.model)
+    model = module.build(spec.num_classes, cfg["pretrained"])     # stays on the CPU until training starts
+    loss_text = cfg["loss"] + (f" (threshold {cfg['ohem_thresh']})" if cfg["loss"] == "ohem" else "")
+    pairs({"parameters": f"{deploy_params(model)/1e6:.2f} M", "optimizer": f"{cfg['optimizer']}  lr {cfg['lr']:g}  "
+           f"weight decay {cfg['weight_decay']:g}  head lr x{cfg['head_lr_mult']:g}", "loss": loss_text,
+           "crop / eval": f"{cfg['crop_size']} / {cfg['eval_size']}", "epochs": cfg["epochs"]}, run_dir)
+
+    section("DATA", run_dir)
     df = index_dataset(cfg, a.smoke, a.allow_count_mismatch)
     df = build_cache(df, cfg, a.smoke, tq)
     train_df = df[df.split == "train"].reset_index(drop=True)
     val_df = df[df.split == "val"].reset_index(drop=True)
 
-    config = dict(cfg, model=a.model, seed=a.seed, version=a.version, smoke=a.smoke, note=a.note,
+    config = dict(cfg, model=a.model, recipe=a.recipe, seed=a.seed, version=a.version, smoke=a.smoke, note=a.note,
                   n_train=len(train_df), n_val=len(val_df), code_commit=code_commit(), gpus=names,
                   python=platform.python_version(), torch=torch.__version__, numpy=np.__version__,
                   opencv=cv2.__version__)
     check_resume(run_dir, config)
     (run_dir / "config.json").write_text(json.dumps(config, indent=2))
 
-    module = models.get(a.model)
-    model = module.build(NUM_CLASSES, cfg["pretrained"])      # stays on the CPU until training starts
-    log(f"{a.model} | parameters: {deploy_params(model)/1e6:.2f} M | {cfg['optimizer']} lr {cfg['lr']}", run_dir)
-
-    job = dict(cfg=cfg, seed=a.seed, run=run, run_dir=run_dir, hf_repo=hf_repo, model=model, module=module,
-               train_df=train_df, val_df=val_df, session_start=a.session_start, stop_after=a.stop_after)
+    job = dict(cfg=cfg, spec=spec, seed=a.seed, run=run, run_dir=run_dir, hf_repo=hf_repo, model=model,
+               module=module, criterion=make_criterion(cfg), train_df=train_df, val_df=val_df,
+               session_start=a.session_start, stop_after=a.stop_after)
 
     def publish():
-        if hf_repo and not storage.call("upload", hf_repo, run, run_dir):
-            log("WARNING: upload to Hugging Face FAILED. Keep this session's output.", run_dir)
+        section("SAVING")
+        if hf_repo and not storage.call("upload", hf_repo, run, run_dir, label="Hugging Face upload"):
+            log("  WARNING: upload to Hugging Face FAILED. Keep this session's output.", run_dir)
             return False
         if not a.no_push:
             storage.publish_results(ROOT, run, run_dir)
         return True
 
+    section("TRAINING", run_dir)
     try:
         if world > 1:
             if torch.cuda.is_initialized():
@@ -195,12 +223,11 @@ def main():
         raise
 
     if not (run_dir / "last.pt").exists():
-        log("no epoch finished; nothing to evaluate", run_dir)
+        log("  no epoch finished; nothing to evaluate", run_dir)
         return
     history = torch.load(run_dir / "last.pt", map_location="cpu", weights_only=False)["history"]
     if a.stop_after and len(history) < cfg["epochs"]:
-        ok = publish()
-        sys.exit(0 if ok else 1)
+        sys.exit(0 if publish() else 1)
 
     # curves
     h = pd.DataFrame(history)
@@ -208,13 +235,14 @@ def main():
     ax[0].plot(h.epoch, h.train_loss, "r", label="train")
     ax[0].plot(h.epoch, h.val_loss, "k", label="val")
     ax[0].set_title("loss"); ax[0].set_xlabel("epoch"); ax[0].legend()
-    for c, col in (("miou26", "r"), ("miou16", "b"), ("miou7", "g")):
+    for c, col in zip(spec.score_keys, ("r", "b", "g")):
         ax[1].plot(h.epoch, h[c], col, label=c)
     ax[1].set_title("val mIoU (%)"); ax[1].set_xlabel("epoch"); ax[1].legend()
     plt.savefig(run_dir / "curves.png", dpi=150, bbox_inches="tight")
     plt.close()
 
     # final evaluation with the best checkpoint
+    section("FINAL EVALUATION (best checkpoint)", run_dir)
     best = torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)
     model.load_state_dict(best["model"])
     model.to(DEV)
@@ -222,17 +250,23 @@ def main():
     for part in cfg["roots"]:
         loader = DataLoader(IDD(val_df[val_df.part == part], False, cfg), cfg["val_batch"],
                             num_workers=cfg["num_workers"], worker_init_fn=seed_worker)
-        part_cm[part], _ = evaluate(model, loader, DEV, tq, desc=f"Validating {part}")
+        part_cm[part], _ = evaluate(model, loader, DEV, tq, spec.num_classes, desc=f"Validating {part}")
     final_cm = sum(part_cm.values())
-    final = {"both": scores(final_cm), **{p: scores(c) for p, c in part_cm.items()}}
-    log(pd.DataFrame(final).T.round(2).to_string(), run_dir)
-    per_class = pd.DataFrame({"class": NAMES26, "IoU": np.round(100 * iou_from(final_cm.astype(float)), 2)})
-    per_class.to_csv(run_dir / "per_class_iou.csv", index=False)
-    np.save(run_dir / "confusion_26.npy", final_cm)
-    log(per_class.to_string(index=False), run_dir)
+    final = {"both": scores(final_cm, spec), **{p: scores(c, spec) for p, c in part_cm.items()}}
+    table = pd.DataFrame(final).T.rename(columns=LABELS).round(2)
+    log(table.to_string(), run_dir)
 
+    iou = np.round(100 * iou_from(final_cm.astype(float)), 2)
+    pd.DataFrame({"class": spec.names, "IoU": iou}).to_csv(run_dir / "per_class_iou.csv", index=False)
+    np.save(run_dir / "confusion.npy", final_cm)
+    log("\n  Per-class IoU\n  " + "-" * 72, run_dir)
+    cells = [f"{n:<24}{v:>7.2f}" for n, v in zip(spec.names, iou)]
+    for i in range(0, len(cells), 2):
+        log("  " + "     |     ".join(cells[i:i + 2]), run_dir)
+
+    section("EFFICIENCY", run_dir)
     efficiency = measure_efficiency(model, cfg, a.smoke)
-    log(pd.Series(efficiency).to_string(), run_dir)
+    pairs(efficiency, run_dir)
 
     # qualitative: the same images for every model
     picks = val_df.sample(min(4, len(val_df)), random_state=1)
@@ -244,20 +278,22 @@ def main():
         with torch.no_grad():
             pred = model(x[None].to(DEV)).argmax(1)[0].cpu().numpy()
         img = cv2.cvtColor(cv2.imread(ds.imgs[i]), cv2.COLOR_BGR2RGB)
-        for axis, v, t in zip(ax[i], [img, colorize(y.numpy()), colorize(pred)], ["image", "ground truth", "prediction"]):
+        for axis, v, t in zip(ax[i], [img, spec.colorize(y.numpy()), spec.colorize(pred)],
+                              ["image", "ground truth", "prediction"]):
             axis.imshow(v); axis.set_title(t); axis.axis("off")
     plt.tight_layout()
     plt.savefig(run_dir / "predictions.png", dpi=120, bbox_inches="tight")
     plt.close()
 
-    results = dict(model=a.model, seed=a.seed, version=a.version, smoke_test=a.smoke, note=a.note,
-                   complete=len(history) >= cfg["epochs"], epochs_done=len(history), epochs_planned=cfg["epochs"],
-                   best_epoch=best["epoch"] + 1, n_train=len(train_df), n_val=len(val_df),
-                   optimizer=cfg["optimizer"], lr=cfg["lr"], weight_decay=cfg["weight_decay"],
+    results = dict(model=a.model, dataset=a.dataset, recipe=a.recipe, seed=a.seed, version=a.version,
+                   smoke_test=a.smoke, note=a.note, complete=len(history) >= cfg["epochs"],
+                   epochs_done=len(history), epochs_planned=cfg["epochs"], best_epoch=best["epoch"] + 1,
+                   n_train=len(train_df), n_val=len(val_df), **{k: cfg[k] for k in RECIPE_KEYS},
                    train_gpus=world, code_commit=config["code_commit"], val_scores=final, efficiency=efficiency)
     (run_dir / "results.json").write_text(json.dumps(results, indent=2))
     ok = publish()
-    print("saved to", run_dir, ":", sorted(p.name for p in run_dir.iterdir()))
+    section(f"{'DONE' if results['complete'] else 'STOPPED (run again to resume)'}  {run}")
+    print("  files:", ", ".join(sorted(p.name for p in run_dir.iterdir())))
     sys.exit(0 if ok else 1)
 
 

@@ -1,0 +1,26 @@
+name: Update README status
+on:
+  push:
+    branches: [main]
+    paths: ["results/**", "idd/models/**", "tools/update_readme.py"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: readme-status
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python3 tools/update_readme.py
+      - run: |
+          git diff --quiet README.md && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update progress table" README.md
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
+          exit 1

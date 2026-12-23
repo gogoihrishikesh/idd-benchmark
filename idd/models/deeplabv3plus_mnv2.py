@@ -3,14 +3,14 @@ import torch
 import torch.nn as nn
 import torchvision
 
-from .common import cbr, sep, upsample, cross_entropy as loss
+from .common import cbr, sep, upsample, standard_loss as loss
 
 
 class DeepLabV3Plus(nn.Module):
     def __init__(self, num_classes=26, pretrained=True, rates=(6, 12, 18)):
         super().__init__()
         w = torchvision.models.MobileNet_V2_Weights.IMAGENET1K_V2 if pretrained else None
-        f = torchvision.models.mobilenet_v2(weights=w).features
+        f = torchvision.models.mobilenet_v2(weights=w, progress=False).features
         for idx in range(14, 18):                       # stride 32 -> 16, then dilate
             for c in f[idx].modules():
                 if isinstance(c, nn.Conv2d) and c.kernel_size == (3, 3):
