@@ -1,0 +1,8 @@
+# OWN recipe (--recipe own): official STDC-Seg optimiser and OHEM
+optimizer: sgd
+lr: 0.01
+weight_decay: 0.0005
+head_lr_mult: 10.0
+loss: ohem
+ohem_thresh: 0.7
+ohem_keep: 0       # 0 = 1/16 of labelled pixels

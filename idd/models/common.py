@@ -87,7 +87,13 @@ def gdrive_weights(pattern, filename, gdrive_id, help_text):
         SCRATCH.mkdir(parents=True, exist_ok=True)
         try:
             import gdown
-            gdown.download(id=gdrive_id, output=str(out), quiet=True)
+            if gdrive_id.startswith("folder:"):             # the authors only share a folder
+                got = SCRATCH / (filename + ".folder")
+                gdown.download_folder(id=gdrive_id[7:], output=str(got), quiet=True)
+                for f in got.rglob(filename):
+                    f.rename(out)
+            else:
+                gdown.download(id=gdrive_id, output=str(out), quiet=True)
         except Exception as e:
             print("download failed:", e)
     if not out.exists():
