@@ -39,8 +39,8 @@
     "params_M": 3.721,
     "GMACs": 36.66,
     "input": "1280x720",
-    "fps_fp32": 15.6,
-    "fps_amp": 27.4,
+    "fps_fp32": 14.9,
+    "fps_amp": 25.9,
     "device": "Tesla T4",
     "torch": "2.11.0+cu130"
   }
