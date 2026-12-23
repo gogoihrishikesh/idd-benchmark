@@ -1,0 +1,27 @@
+class,IoU
+road,93.08
+drivable fallback,63.06
+sidewalk,61.29
+non-drivable fallback,48.16
+person/animal,64.92
+rider,64.92
+motorcycle,71.15
+bicycle,39.32
+autorickshaw,79.8
+car,85.91
+truck,78.46
+bus,83.71
+vehicle fallback,41.46
+curb,70.28
+wall,57.5
+fence,39.45
+guard rail,48.77
+billboard,58.22
+traffic sign,55.52
+traffic light,20.58
+pole,45.93
+obs-str-bar fallback,42.62
+building,71.38
+bridge/tunnel,63.8
+vegetation,87.66
+sky,97.12
