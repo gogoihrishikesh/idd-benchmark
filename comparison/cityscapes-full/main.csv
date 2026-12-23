@@ -1,0 +1,2 @@
+run,model,recipe,version,seed,miou19,pixacc,best_iter,iters,complete
+deeplabv3plus_mnv2_cityscapes-full_shared_seed42_v1,deeplabv3plus_mnv2,shared,v1,42,74.28572683934327,95.59241863879149,40000,40000/40000,True

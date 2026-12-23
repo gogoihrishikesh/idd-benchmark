@@ -1,27 +1,27 @@
-class,ddrnet23_slim_idd_shared_seed42_v1,deeplabv3plus_mnv2_idd_shared_seed42_v1,pidnet_s_idd_shared_seed42_v1,segformer_b0_idd_shared_seed42_v1
-road,92.16,93.22,92.88,93.18
-drivable fallback,58.75,64.19,62.39,64.07
-sidewalk,61.72,65.34,65.34,62.5
-non-drivable fallback,45.63,49.86,48.23,49.26
-person/animal,66.26,69.4,69.93,66.8
-rider,66.65,71.26,72.35,66.55
-motorcycle,70.51,75.16,75.16,72.05
-bicycle,31.89,44.92,43.68,35.04
-autorickshaw,80.94,85.31,84.44,82.28
-car,86.26,89.04,88.55,87.38
-truck,81.0,82.98,83.4,81.91
-bus,86.09,86.95,88.65,85.67
-vehicle fallback,40.74,45.6,45.1,43.57
-curb,69.21,74.56,73.16,71.59
-wall,56.97,59.14,60.28,58.53
-fence,37.65,44.01,41.71,39.13
-guard rail,43.9,50.36,48.84,46.82
-billboard,57.96,61.01,61.0,59.27
-traffic sign,54.78,57.59,59.52,54.57
-traffic light,2.12,14.65,15.65,16.29
-pole,46.23,51.13,51.25,47.55
-obs-str-bar fallback,41.4,44.61,44.03,43.74
-building,71.32,73.09,73.74,72.35
-bridge/tunnel,61.91,62.53,62.71,65.62
-vegetation,87.18,88.0,88.12,87.81
-sky,96.66,97.21,97.0,97.11
+class,bisenetv2_idd_shared_seed42_v1,ddrnet23_slim_idd_shared_seed42_v1,deeplabv3plus_mnv2_idd_shared_seed42_v1,pidnet_s_idd_shared_seed42_v1,segformer_b0_idd_shared_seed42_v1
+road,92.97,92.16,93.22,92.88,93.18
+drivable fallback,62.47,58.75,64.19,62.39,64.07
+sidewalk,62.19,61.72,65.34,65.34,62.5
+non-drivable fallback,46.73,45.63,49.86,48.23,49.26
+person/animal,64.97,66.26,69.4,69.93,66.8
+rider,67.49,66.65,71.26,72.35,66.55
+motorcycle,73.04,70.51,75.16,75.16,72.05
+bicycle,25.09,31.89,44.92,43.68,35.04
+autorickshaw,81.18,80.94,85.31,84.44,82.28
+car,87.43,86.26,89.04,88.55,87.38
+truck,78.14,81.0,82.98,83.4,81.91
+bus,82.85,86.09,86.95,88.65,85.67
+vehicle fallback,30.77,40.74,45.6,45.1,43.57
+curb,72.27,69.21,74.56,73.16,71.59
+wall,56.16,56.97,59.14,60.28,58.53
+fence,32.14,37.65,44.01,41.71,39.13
+guard rail,47.9,43.9,50.36,48.84,46.82
+billboard,57.87,57.96,61.01,61.0,59.27
+traffic sign,54.52,54.78,57.59,59.52,54.57
+traffic light,12.05,2.12,14.65,15.65,16.29
+pole,45.76,46.23,51.13,51.25,47.55
+obs-str-bar fallback,40.53,41.4,44.61,44.03,43.74
+building,70.27,71.32,73.09,73.74,72.35
+bridge/tunnel,60.86,61.91,62.53,62.71,65.62
+vegetation,87.0,87.18,88.0,88.12,87.81
+sky,96.61,96.66,97.21,97.0,97.11

@@ -1,0 +1,2 @@
+recipe,model,version,n_seeds,miou19_mean,miou19_std,pixacc_mean,pixacc_std
+shared,deeplabv3plus_mnv2,v1,1,74.28572683934327,,95.59241863879149,

@@ -1,0 +1,2 @@
+run,model,recipe,version,seed,params_M,GMACs,input,fps_fp32,fps_amp,device,torch
+deeplabv3plus_mnv2_cityscapes-full_shared_seed42_v1,deeplabv3plus_mnv2,shared,v1,42,2.719,44.72,2048x1024,12.9,25.5,Tesla T4,2.11.0+cu130
