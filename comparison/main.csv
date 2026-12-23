@@ -1,0 +1,2 @@
+run,model,version,seed,miou26,miou16,miou7,pixacc,best_epoch,epochs,complete
+segformer_b0_seed42_v1,segformer_b0,v1,42,62.848684624375764,68.7883293599429,78.68519444707586,89.63655593632332,40,40/40,True

@@ -1,0 +1,2 @@
+model,version,n_seeds,miou26_mean,miou26_std,miou16_mean,miou16_std,miou7_mean,miou7_std,pixacc_mean,pixacc_std
+segformer_b0,v1,1,62.848684624375764,,68.7883293599429,,78.68519444707586,,89.63655593632332,

@@ -1,0 +1,2 @@
+run,model,version,seed,params_M,GMACs,input,fps_fp32,fps_amp,device,torch
+segformer_b0_seed42_v1,segformer_b0,v1,42,3.721,36.66,1280x720,14.9,25.9,Tesla T4,2.11.0+cu130
