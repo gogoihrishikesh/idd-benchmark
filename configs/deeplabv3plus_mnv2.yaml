@@ -1,6 +1,6 @@
-# OWN recipe (--recipe own): DeepLabV3+ (MobileNetV2)
+# OWN recipe (--recipe own): DeepLabV3+ (MobileNetV2). Optimiser of MMSegmentation's schedule_80k, not the authors'.
 optimizer: sgd
 lr: 0.01
-weight_decay: 0.0001
+weight_decay: 0.0005
 head_lr_mult: 1.0
 loss: ce
