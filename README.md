@@ -15,12 +15,7 @@
 | TopFormer-B | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | GCNet-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SeaFormer-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| SCTNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| BiSeNet V1 | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | Fast-SCNN | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| LETNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| PP-LiteSeg | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| ENet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegNeXt-T | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegFormer-B2 (reference, not lightweight) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
