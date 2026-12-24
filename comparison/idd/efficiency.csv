@@ -1,6 +1,11 @@
 run,model,recipe,version,seed,params_M,GMACs,input,fps_fp32,fps_amp,device,torch
 bisenetv2_idd_shared_seed42_v1,bisenetv2,shared,v1,42,2.46,31.0,1280x720,26.6,79.3,Tesla T4,2.11.0+cu130
+ddrnet23_slim_idd_own_seed42_v1,ddrnet23_slim,own,v1,42,5.696,16.03,1280x720,43.7,126.9,Tesla T4,2.11.0+cu130
 ddrnet23_slim_idd_shared_seed42_v1,ddrnet23_slim,shared,v1,42,5.696,16.03,1280x720,45.5,124.1,Tesla T4,2.11.0+cu130
+deeplabv3plus_mnv2_idd_own_seed42_v1,deeplabv3plus_mnv2,own,v1,42,2.721,19.76,1280x720,27.8,53.3,Tesla T4,2.11.0+cu130
 deeplabv3plus_mnv2_idd_shared_seed42_v1,deeplabv3plus_mnv2,shared,v1,42,2.721,19.76,1280x720,28.3,54.1,Tesla T4,2.11.0+cu130
+pidnet_s_idd_own_seed42_v1,pidnet_s,own,v1,42,7.627,20.86,1280x720,36.1,72.6,Tesla T4,2.11.0+cu130
 pidnet_s_idd_shared_seed42_v1,pidnet_s,shared,v1,42,7.627,20.86,1280x720,36.5,94.7,Tesla T4,2.11.0+cu130
+segformer_b0_idd_own_seed42_v1,segformer_b0,own,v1,42,3.721,36.66,1280x720,13.5,26.0,Tesla T4,2.11.0+cu130
 segformer_b0_idd_shared_seed42_v1,segformer_b0,shared,v1,42,3.721,36.66,1280x720,15.4,26.9,Tesla T4,2.11.0+cu130
+stdc1_idd_shared_seed42_v1,stdc1,shared,v1,42,8.277,29.77,1280x720,30.6,86.2,Tesla T4,2.11.0+cu130
