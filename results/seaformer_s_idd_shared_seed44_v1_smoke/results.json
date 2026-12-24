@@ -1,0 +1,57 @@
+{
+  "model": "seaformer_s",
+  "dataset": "idd",
+  "recipe": "shared",
+  "seed": 44,
+  "version": "v1",
+  "smoke_test": true,
+  "note": "",
+  "complete": true,
+  "iters_done": 8,
+  "iters_planned": 8,
+  "best_iter": 8,
+  "input_size": [
+    720,
+    1280
+  ],
+  "n_train": 32,
+  "n_val": 8,
+  "optimizer": "adamw",
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "head_lr_mult": 1.0,
+  "loss": "ce",
+  "ohem_thresh": null,
+  "ohem_keep": null,
+  "train_gpus": 2,
+  "code_commit": "b06156487dd30c93d70351faef80b8c3a84b3c5e",
+  "val_scores": {
+    "both": {
+      "miou26": 3.382388702187375,
+      "miou16": 5.328027141352146,
+      "miou7": 10.840365840909834,
+      "pixacc": 25.323380945256215
+    },
+    "part1": {
+      "miou26": 3.2906429564223876,
+      "miou16": 5.094662506290703,
+      "miou7": 11.4768167177686,
+      "pixacc": 22.87999396651961
+    },
+    "part2": {
+      "miou26": 3.2653067507817344,
+      "miou16": 5.348974557683033,
+      "miou7": 9.792642694531029,
+      "pixacc": 27.76687597583788
+    }
+  },
+  "efficiency": {
+    "params_M": 3.974,
+    "GMACs": 3.43,
+    "input": "1280x720",
+    "fps_fp32": 62.8,
+    "fps_amp": 52.1,
+    "device": "Tesla T4",
+    "torch": "2.11.0+cu130"
+  }
+}
