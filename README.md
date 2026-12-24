@@ -17,10 +17,11 @@
 | SeaFormer-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SCTNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | BiSeNet V1 | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| Fast-SCNN | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Fast-SCNN | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | LETNet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | PP-LiteSeg | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | ENet | ➕ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| SegNeXt-T | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegFormer-B2 (reference, not lightweight) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
 ✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **22**. Updated automatically when results are added or deleted.
@@ -82,6 +83,8 @@ Create `idd/models/<name>.py` (`build`, `loss`, `is_head`) and `configs/<name>.y
 If the model has training-only heads with other names, update `deploy_params` in `idd/models/common.py`.
 
 ## Report notes
+- SegNeXt-T and Fast-SCNN use MMSegmentation's code (pinned commit); their "own" recipes are MMSegmentation's optimiser settings, not the authors'. SegNeXt-T's comes from its ADE20K config.
+- Fast-SCNN is trained from scratch.
 - SegFormer-B2 is a heavier reference model. Do not rank it with the lightweight models.
 - GCNet-S is trained from scratch (no ImageNet weights). Parameters, GMACs and FPS are for its re-parameterised form.
 - TopFormer-B needs `topformer-B-224-75.3.pth` (authors' Google Drive folder). The LR-ASPP "own" recipe uses MMSegmentation's optimiser settings, not the authors'.

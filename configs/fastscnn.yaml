@@ -1,0 +1,7 @@
+# OWN recipe (--recipe own): Fast-SCNN optimiser from MMSegmentation's Cityscapes config, not the authors'.
+# Its LR is high and was used with batch 32; watch the loss.
+optimizer: sgd
+lr: 0.12
+weight_decay: 0.00004
+head_lr_mult: 1.0
+loss: ce

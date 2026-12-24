@@ -10,10 +10,14 @@ from .common import load_py
 
 
 def build_norm_layer(cfg, num_features):
+    if cfg["type"] == "GN":
+        return "gn", nn.GroupNorm(cfg["num_groups"], num_features)
     return "bn", nn.BatchNorm2d(num_features, eps=cfg.get("eps", 1e-5), momentum=cfg.get("momentum", 0.1))
 
 
 def build_activation_layer(cfg):
+    if cfg["type"] == "GELU":
+        return nn.GELU()
     kinds = {"ReLU": nn.ReLU, "ReLU6": nn.ReLU6}
     return kinds[cfg["type"]](inplace=cfg.get("inplace", True))
 
@@ -21,7 +25,8 @@ def build_activation_layer(cfg):
 class ConvModule(nn.Module):
     """conv / norm / act in the given order, with the same attribute names as mmcv (.conv .bn .activate)."""
     def __init__(self, in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1,
-                 bias="auto", norm_cfg=None, act_cfg=dict(type="ReLU"), order=("conv", "norm", "act")):
+                 bias="auto", norm_cfg=None, act_cfg=dict(type="ReLU"), order=("conv", "norm", "act"),
+                 conv_cfg=None):
         super().__init__()
         self.order = order
         self.conv = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, groups,
