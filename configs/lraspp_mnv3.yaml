@@ -1,4 +1,4 @@
-# OWN recipe (--recipe own): LR-ASPP. NOT an official recipe (none was checked): a plain SGD setting.
+# OWN recipe (--recipe own): LR-ASPP. Optimiser of MMSegmentation's LR-ASPP Cityscapes config (schedule_160k), not the authors'.
 optimizer: sgd
 lr: 0.01
 weight_decay: 0.0005

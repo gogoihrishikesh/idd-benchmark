@@ -84,7 +84,7 @@ If the model has training-only heads with other names, update `deploy_params` in
 ## Report notes
 - SegFormer-B2 is a heavier reference model. Do not rank it with the lightweight models.
 - GCNet-S is trained from scratch (no ImageNet weights). Parameters, GMACs and FPS are for its re-parameterised form.
-- TopFormer-B needs `topformer-B-224-75.3.pth` (authors' Google Drive folder). The LR-ASPP "own" recipe is not official.
+- TopFormer-B needs `topformer-B-224-75.3.pth` (authors' Google Drive folder). The LR-ASPP "own" recipe uses MMSegmentation's optimiser settings, not the authors'.
 - The best epoch is chosen on val and scores are reported on val.
 - Crop, augmentation and schedule are shared by both recipes; "own" changes optimiser, learning rate, weight decay,
   head learning rate and loss (CE or OHEM).
