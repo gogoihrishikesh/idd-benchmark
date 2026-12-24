@@ -1,0 +1,57 @@
+{
+  "model": "stdc1",
+  "dataset": "idd",
+  "recipe": "shared",
+  "seed": 42,
+  "version": "v1",
+  "smoke_test": false,
+  "note": "",
+  "complete": true,
+  "iters_done": 40000,
+  "iters_planned": 40000,
+  "best_iter": 40000,
+  "input_size": [
+    720,
+    1280
+  ],
+  "n_train": 14027,
+  "n_val": 2036,
+  "optimizer": "adamw",
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "head_lr_mult": 1.0,
+  "loss": "ce",
+  "ohem_thresh": null,
+  "ohem_keep": null,
+  "train_gpus": 2,
+  "code_commit": "1d7f0e1a5e4363dce26b32f0029752fa557b7b99",
+  "val_scores": {
+    "both": {
+      "miou26": 64.82116628839836,
+      "miou16": 71.3271325113959,
+      "miou7": 80.27773565097345,
+      "pixacc": 90.16513330141196
+    },
+    "part1": {
+      "miou26": 63.678013101406236,
+      "miou16": 70.08589278909434,
+      "miou7": 80.73843856106856,
+      "pixacc": 90.24206320941545
+    },
+    "part2": {
+      "miou26": 64.6334693129586,
+      "miou16": 71.57998317081677,
+      "miou7": 79.59066207426103,
+      "pixacc": 90.09387926602645
+    }
+  },
+  "efficiency": {
+    "params_M": 8.277,
+    "GMACs": 29.77,
+    "input": "1280x720",
+    "fps_fp32": 30.6,
+    "fps_amp": 86.2,
+    "device": "Tesla T4",
+    "torch": "2.11.0+cu130"
+  }
+}
