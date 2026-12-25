@@ -10,7 +10,7 @@
 | PIDNet-S | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ |
 | BiSeNet V2 | ✅ | ✅ | ⬜ | ⬜ | ✅ | ⬜ | ⬜ |
 | DDRNet-23-slim | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ |
-| STDC1 | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
+| STDC1 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ |
 | LR-ASPP MobileNetV3-L | ✅ | ⬜ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
 | TopFormer-B | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | GCNet-S | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
@@ -19,7 +19,7 @@
 | SegNeXt-T | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegFormer-B2 (reference, not lightweight) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
-✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **25**. Updated automatically when results are added or deleted.
+✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **26**. Updated automatically when results are added or deleted.
 <!-- STATUS:END -->
 
 One training pipeline, one file and one recipe per model.
