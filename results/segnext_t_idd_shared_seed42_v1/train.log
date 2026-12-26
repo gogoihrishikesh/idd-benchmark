@@ -34,3 +34,39 @@ Traceback (most recent call last):
     raise RuntimeError(f"loss became {value} on GPU {rank} at iteration {it}")
 RuntimeError: loss became nan on GPU 0 at iteration 13
 
+
+==============================================================================
+  MODEL AND PRETRAINED WEIGHTS
+==============================================================================
+  parameters  : 4.23 M
+  optimizer   : adamw  lr 0.0003  weight decay 0.01  head lr x1
+  loss        : ce
+  crop / eval : [512, 1024] / [720, 1280]
+  iterations  : 40000, validation every 1000
+
+==============================================================================
+  DATA
+==============================================================================
+
+==============================================================================
+  TRAINING
+==============================================================================
+  2 process(es) | batch 6 each | validation every 1000 iterations
+
+----------------------------------------------------------------------------------------------------
+        iter |   train |     val | mIoU-26 | mIoU-16 |  mIoU-7 | pix acc |    time |      ETA | best
+----------------------------------------------------------------------------------------------------
+training failed: ProcessRaisedException: 
+
+-- Process 1 terminated with the following error:
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/dist-packages/torch/multiprocessing/spawn.py", line 87, in _wrap
+    fn(i, *args)
+    ~~^^^^^^^^^^
+  File "/kaggle/temp/idd-benchmark/idd/engine.py", line 200, in train_worker
+    train_loss, lr, it = train_block(job, block, net, train_loader, optimizer, scaler, rank)
+                         ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/kaggle/temp/idd-benchmark/idd/engine.py", line 106, in train_block
+    raise RuntimeError(f"loss became {value} on GPU {rank} at iteration {it}")
+RuntimeError: loss became nan on GPU 1 at iteration 13
+
