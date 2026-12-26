@@ -14,12 +14,12 @@
 | LR-ASPP MobileNetV3-L | ✅ | ⬜ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
 | TopFormer-B | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
 | GCNet-S | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| SeaFormer-S | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
+| SeaFormer-S | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
 | Fast-SCNN | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegNeXt-T | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | SegFormer-B2 (reference, not lightweight) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
-✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **31**. Updated automatically when results are added or deleted.
+✅ finished · ⬜ to do · ➕ not added yet. Finished runs in this table: **32**. Updated automatically when results are added or deleted.
 <!-- STATUS:END -->
 
 One training pipeline, one file and one recipe per model.
